@@ -1,28 +1,28 @@
 name: 🐛 バグ報告 (Bug Report)
-description: アプリケーションの不具合やエラーを報告します。
+description: go-rtps（IDL/.msg コンパイラ、RTPS プロトコル、OpenDDS 相互運用、セキュリティ等）の不具合を報告します。
 title: "[BUG]: 短い要約"
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        バグの報告ありがとうございます。再現に必要な情報をできるだけ詳しく記入してください。
+        バグ報告ありがとうございます。再現に必要な情報（Go バージョン、相互運用先 DDS、再現用 `.idl`/`.msg` 等）を可能な範囲でご記入ください。
 
   - type: input
     id: go-version
     attributes:
       label: 🔧 Go バージョン
       description: "`go version` の出力を記入してください。"
-      placeholder: "go1.26.0 darwin/arm64"
+      placeholder: "go1.27.4 darwin/arm64"
     validations:
       required: true
 
   - type: input
     id: os
     attributes:
-      label: 💻 OS / 環境
-      description: "OS の種類とバージョンを記入してください。"
-      placeholder: "macOS 15.5 / Ubuntu 24.04 / Windows 11"
+      label: 💻 OS / 環境 & 相互運用先 DDS
+      description: "OS の種類・バージョン、および OpenDDS / ROS 2 等の相手ノードバージョン（該当する場合）を記入してください。"
+      placeholder: "macOS 15 / Ubuntu 24.04, OpenDDS 3.30"
     validations:
       required: true
 
@@ -32,13 +32,15 @@ body:
       label: 📦 影響コンポーネント
       description: バグが発生しているコンポーネントを選択してください。
       options:
-        - "API / HTTP (internal/web)"
-        - "データベース (ent / internal/database)"
-        - "OpenAPI 生成コード (ogen)"
-        - "Terraform / IaC (terraform)"
-        - "CI / GitHub Actions"
-        - "ビルド / リリース (GoReleaser)"
-        - "ライセンスチェック (scripts)"
+        - "CDR / XCDR1 / XCDR2 コーデック (pkg/cdr)"
+        - "IDL 4.2 / ROS 2 .msg コンパイラ (pkg/idl, cmd/rtps-idl)"
+        - "RTPS ワイヤ / Behavior / Transport / Discovery (pkg/rtps)"
+        - "Go 1.27 DDS API & QoS (pkg/dds)"
+        - "セキュリティ (pkg/security)"
+        - "セキュア可観測性 (pkg/o11y)"
+        - "運用・診断 CLI (cmd/rtpsctl)"
+        - "OpenDDS 相互運用 (test/interop/opendds)"
+        - "CI / GoReleaser / スクリプト"
         - "その他"
     validations:
       required: true
@@ -49,7 +51,7 @@ body:
       label: 📝 バグの概要
       description: 何が起きたかを簡潔に説明してください。
       placeholder: |
-        `make test` を実行すると、TestE2E_AppAPI がタイムアウトで失敗する。
+        OpenDDS DataWriter から @appendable 構造体を XCDR2 で送信すると、go-rtps DataReader 側で DHEADER のデコードエラーになる。
     validations:
       required: true
 
@@ -57,12 +59,11 @@ body:
     id: reproduction
     attributes:
       label: 🔄 再現手順
-      description: バグを再現するための手順を記載してください。
+      description: バグを再現するための手順や最小の `.idl` / `.msg`・Go コードを記載してください。
       placeholder: |
-        1. `git clone` してリポジトリをローカルに取得
-        2. `make generate` でコード生成
-        3. `make test` を実行
-        4. TestE2E_AppAPI が timeout エラーで失敗
+        1. `rtps-idl --in sample.idl --out gen/sample_rtps.go` を実行
+        2. `make test` または `rtpsctl discover` を実行
+        3. エラー内容を確認
     validations:
       required: true
 
@@ -72,15 +73,15 @@ body:
       label: ✅ 期待される挙動
       description: 本来どのように動作すべきかを記述してください。
       placeholder: |
-        `make test` が全テスト PASS で正常終了すること。
+        XCDR2 エンコードされたサンプルが正常にデコードされ、`reader.Samples(ctx)` で受信できること。
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: 📋 ログ / エラーメッセージ
-      description: 関連するエラー出力やログを貼り付けてください。
+      label: 📋 ログ / `rtpsctl doctor`・`inspect` 出力
+      description: 関連するエラー出力や診断ログを貼り付けてください（機密情報はマスク済みであることをご確認ください）。
       render: shell
     validations:
       required: false
@@ -89,6 +90,6 @@ body:
     id: additional
     attributes:
       label: 📎 補足情報
-      description: スクリーンショット、設定ファイルの抜粋など、追加情報があれば記載してください。
+      description: パケットダンプ、設定ファイル（`rtps.ini` 等）の抜粋などがあれば記載してください。
     validations:
       required: false

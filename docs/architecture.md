@@ -16,113 +16,86 @@ limitations under the License.
 Author: [YOUR_NAME]
 -->
 
-# System Architecture & Technical Specifications
+# `go-rtps` System Architecture & Technical Specifications
 
-本書は、`go_template` のシステム全体アーキテクチャ、コンポーネント構成、データフロー、およびテスト階層について詳述します。
+本書は、Go 1.27 ターゲットの Pure Go DDS / RTPS プロトコル実装および OMG IDL 4.2 / ROS 2 `.msg` コンパイラ（`go-rtps`）のシステムアーキテクチャを詳述します。
 
 ---
 
-## 1. 全体アーキテクチャ概要
+## 1. 全体アーキテクチャ（案 B：Pure Library & CLI）
 
 ```mermaid
-graph TD
-    Client["Browser / HTMX Client"]
-    APIClient["API Client / Third-party"]
-    
-    subgraph "Application Stack"
-        WebSrv["cmd/web or cmd/app web<br/>(Standalone HTMX UI Server)"]
-        CoreSrv["cmd/app server<br/>(Secure REST API Server)"]
-        
-        subgraph "Internal Packages"
-            WebPkg["internal/web<br/>- HTMX Handlers<br/>- SSG Engine<br/>- Embedded Assets"]
-            DBPkg["internal/database<br/>- ent ORM Client<br/>- Backup & Restore<br/>- Retention Cleaner"]
-            VerPkg["internal/version<br/>- Version, Commit, Date"]
-        end
+flowchart TD
+    CLI["CLI Tools\ncmd/rtps-idl & cmd/rtpsctl"]
+    DDS["High-Level DDS API (Go 1.27 Generic Methods)\npkg/dds + pkg/dds/qos"]
+    IDL["Unified Schema Compiler\npkg/idl (idl4 / rosmsg / ast / sem / codegen)"]
+
+    subgraph RTPS["OMG DDSI-RTPS 2.3/2.4 Core (pkg/rtps)"]
+        DISC["discovery\nSPDP / SEDP / OpenDDS XCDR2 Negotiation / RxO"]
+        BEH["behavior\nStateful & Stateless Writer/Reader, Heartbeat/AckNack/Gap, DATA_FRAG"]
+        MSG["messages\nRTPS Header, 13 Standard + 5 DDS-Security Submessages, Receiver"]
+        STR["structure\nGUID (Go 1.27 uuid), EntityID, SeqNumSet, Locator, HistoryCache"]
+        TR["transport\nUDPv4 (Multicast/Unicast/CIDR Allowlist) & MemoryTransport"]
     end
-    
-    subgraph "Persistence Layer"
-        SQLite["SQLite (CGO-free WAL)"]
-        Postgres["PostgreSQL (Production)"]
-        Backups["Backup Archives (*.tar.gz)<br/>(SHA256 Manifest Verified)"]
-    end
-    
-    subgraph "Observability Layer"
-        VM["VictoriaMetrics (TSDB)"]
-        Grafana["Grafana Dashboard"]
-    end
-    
-    Client -->|HTTP / HTMX Polling| WebSrv
-    APIClient -->|REST API / Bearer Auth| CoreSrv
-    WebSrv --> WebPkg
-    CoreSrv --> DBPkg
-    CoreSrv --> WebPkg
-    
-    DBPkg -->|Reads / Writes| SQLite
-    DBPkg -->|Reads / Writes| Postgres
-    DBPkg -->|VACUUM & Export| Backups
-    
-    VM -->|Scrape /metrics| CoreSrv
-    Grafana -->|PromQL Query| VM
-    Grafana -->|Direct SQL Query| Postgres
+
+    CDR["XCDR1 & XCDR2 Codec\npkg/cdr (DoS Bounds Protection)"]
+    SEC["DDS-Security\npkg/security (AES-256-GCM / Replay / ACL / X.509 + Go 1.27 ML-DSA)"]
+    O11Y["Secure Observability\npkg/o11y (slog Sanitizer / Audit Split / OTel Metrics / Loopback-UDS Diag)"]
+
+    CLI --> DDS
+    CLI --> IDL
+    CLI --> O11Y
+    DDS --> DISC
+    DDS --> BEH
+    DDS --> SEC
+    DDS --> O11Y
+    DISC --> BEH
+    DISC --> MSG
+    BEH --> TR
+    BEH --> MSG
+    BEH --> STR
+    MSG --> STR
+    MSG --> CDR
+    STR --> CDR
+    SEC --> MSG
+    SEC --> STR
 ```
 
 ---
 
-## 2. コアコンポーネント設計
+## 2. コアサブシステム設計
 
-### 2.1 エントリーポイント構成 (マルチバイナリ & サブコマンド)
-- **`cmd/app`**:
-  - `server`: コア REST API サーバー起動（TLS、自動証明書、Bearer 認証、バックアップ/リストア API、pprof、Prometheus Exporter）。
-  - `web`: スタンドアロン HTMX Web ダッシュボードの起動（または `--ssg-export` による静的サイト出力）。
-- **`cmd/web`**:
-  - Web ダッシュボード専用の独立したバイナリ。Air-gapped 環境やフロントエンド独立コンテナデプロイに最適。
+### 2.1 XCDR1 & XCDR2 コーデック (`pkg/cdr`)
+- **OpenDDS 3.20+ 優先相互運用**: XCDR1（最大 8 バイトアラインメント）および XCDR2（最大 4 バイトアラインメント、`@appendable` 向け 4 バイト `DHEADER`）を双方サポート。
+- **防御的境界チェック (`cdr.Limits`)**: 文字列長・シーケンス長・ネスト深度・総ペイロード長をメモリ確保前に厳格検証し、OOM / DoS 攻撃を防止。
+- **キーハッシュ**: OMG RTPS §9.6.3.8 準拠の `ComputeKeyHash`（16 バイト以下はゼロパディング、超過時は MD5）。
 
-### 2.2 スタンドアロン HTMX フロントエンド & SSG (`internal/web`)
-- **`//go:embed` 組み込み**:
-  - `internal/web/static/`: HTMX ライブラリ (`htmx.min.js`)、モダンなダークモード CSS (`dashboard.css`) を内包。
-  - `internal/web/templates/`: コンポーネント分割された `html/template` 群。
-- **Hypermedia-Driven レンダリング**:
-  - システムリソースメトリクス（CPU、メモリ、Goroutine数）の 5 秒周期ポーリング。
-  - バックアップ作成ボタン押下時のインプレース部分更新（リアルタイム追加）。
-- **SSG (Static Site Generation)**:
-  - `ExportStaticSite` により、サーバープロセスを起動せずとも同一テンプレートから静的 HTML とアセットを出力。GitHub Pages への公開やオフライン監査用ダッシュボードとして利用可能。
+### 2.2 統一 IDL 4.2 + ROS 2 `.msg` コンパイラ (`pkg/idl`, `cmd/rtps-idl`)
+- **マルチフロントエンド**: OMG IDL 4.2 + OpenDDS `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY` (`pkg/idl/idl4`) と ROS 2 `.msg` (`pkg/idl/rosmsg`) を共通 IR (`pkg/idl/ast`) へ正規化。
+- **ROS 2 型名互換**: `.msg` 定義を既定で `pkg::msg::dds_::Type_` へマッピング。
+- **セキュリティ＆互換リント (`pkg/idl/sem`)**:
+  - `IDL-SEC001`: 上限なし `string` / `sequence` による DoS リスク警告
+  - `IDL-SEC002`: `token`/`password`/`secret` 等を含むフィールドの `@sensitive` 漏れ警告
+  - `IDL-INTEROP001`: OpenDDS XCDR2 向け `@final`/`@appendable`/`@mutable` 明示推奨
+- **Go 1.27 コード生成 (`pkg/idl/codegen`)**: ゼロリフレクション `MarshalCDR`/`UnmarshalCDR`、`KeyHash()`、および `@sensitive` フィールドを自動マスクする `slog.LogValuer` を生成。
 
-### 2.3 データベース信頼性・ガバナンス層 (`internal/database`)
-- **DSN 自動最適化**:
-  - SQLite 接続時に `foreign_keys(1)`, `journal_mode(WAL)`, `busy_timeout(5000)` を自動補正。
-  - ファイルベース SQLite の親ディレクトリ未存在時に自動 `os.MkdirAll` を実行し、起動失敗を防止。
-- **改変検知バックアップ (`CreateBackupArchive`)**:
-  - SQLite の安全なスナップショットを抽出し、テーブル別 JSON とマニフェスト（SHA256 チェックサム、レコード数、タイムスタンプ）を `tar.gz` アーカイブ化。
-- **トランザクション復元 (`RestoreBackupArchive`)**:
-  - アーカイブ展開後、SHA256 ハッシュを検証。改変・破損が検知された場合は即座にアボート。
-  - 単一トランザクション内でテーブルデータを全置換し、失敗時は自動ロールバック。
-- **保持期間クリーナー (`PurgeExpiredRecords`)**:
-  - 指定保持日数（`retentionDays`）を超過した古いバックアップファイルおよび時系列レコードを自動パージ。
+### 2.3 RTPS 2.3/2.4 ワイヤ層・Behavior・Discovery (`pkg/rtps/...`)
+- [Klapeyron/rtps-rs](https://github.com/Klapeyron/rtps-rs) の仕様準拠構造（`structure` / `messages` / `behavior` / `discovery`）を継承しつつ、以下を完全実装：
+  - 全 13 種標準サブメッセージ + DDS-Security 5 種 (`SEC_*`, `SRTPS_*`) と `Receiver` 状態機械
+  - `StatefulWriter`/`StatefulReader` による Reliable `HEARTBEAT` / `ACKNACK` / `GAP` 再送、および MTU 超過時の `DATA_FRAG` 分割再構成
+  - SPDP / SEDP 自動発見、`PID_DATA_REPRESENTATION` 交渉、および原因・修正ヒント付き RxO QoS 不一致診断
 
-### 2.4 オブザーバビリティスタック (`deploy/`)
-- **VictoriaMetrics & Prometheus**:
-  - OpenTelemetry メトリクスおよび標準 Go ランタイムメトリクスを 5 秒間隔で収集。
-- **Grafana 自動プロビジョニング**:
-  - データソース (`deploy/grafana/datasources.yaml`) とダッシュボード (`deploy/grafana/dashboards/overview.json`) をマウントするだけで即時起動。
+### 2.4 セキュア × 高観測性アーキテクチャ (`pkg/security`, `pkg/o11y`)
+- **DDS-Security (`pkg/security`)**: AES-256-GCM による全体メッセージ保護（`SRTPS_PREFIX` / `SEC_BODY` / `SRTPS_POSTFIX`）、送信元 `GuidPrefix` ごとの単調増加リプレイ防御、Fail-Closed Domain/Topic ACL、X.509 相互認証、および Go 1.27 標準 `crypto/mldsa` (FIPS 204 ML-DSA-65) 署名。
+- **セキュア観測性 (`pkg/o11y`)**:
+  - `SanitizingHandler`: 機密属性自動マスク + OTel `trace_id`/`span_id` 注入 + `log_type="audit"` 監査ログ分離
+  - OTel / Prometheus 低カーディナリティメトリクス（p95/p99 遅延ヒストグラム、再送、パケット破棄、セキュリティイベント、QoS 不一致）
+  - **Fail-Closed ローカル限定診断サーバ**: `/metrics`, `/diag/snapshot`, `/debug/pprof`（Go 1.27 `goroutineleak` 含む）は `127.0.0.1`/`::1` または `0600` Unix Domain Socket に限定。
 
 ---
 
-## 3. 多層 E2E テストフレームワーク
-
-```mermaid
-graph LR
-    subgraph "Layer 1"
-        L1["Unit & Integration<br/><code>make test</code><br/>- Isolated In-memory DB<br/>- Coverage > 80%<br/>- goleak check"]
-    end
-    subgraph "Layer 2"
-        L2["Standalone SQLite E2E<br/><code>make sqlite-e2e</code><br/>- No Docker<br/>- Auth & Backup / Restore<br/>- < 3 sec execution"]
-    end
-    subgraph "Layer 3"
-        L3["HTMX Frontend E2E<br/><code>make frontend-e2e</code><br/>- Headless Chrome Snapshot<br/>- HTMX Swaps & Cards<br/>- HTML Report Generated"]
-    end
-    subgraph "Layer 4"
-        L4["Docker Compose E2E<br/><code>make docker-e2e</code><br/>- Multi-container Stack<br/>- PostgreSQL + VictoriaMetrics<br/>- Grafana UI & Metric Assertions"]
-    end
-    
-    L1 --> L2 --> L3 --> L4
-```
+## 3. ADR 一覧
+- [ADR-0001: Pure Library & CLI 構成（案 B）と Go 1.27 採用](adr/0001-go-rtps-plan-b-go127.md)
+- [ADR-0002: OMG IDL 4.2 + OpenDDS Pragma + ROS 2 `.msg` の統一 IR コンパイラ](adr/0002-unified-idl-rosmsg-compiler.md)
+- [ADR-0003: OpenDDS 最優先の相互運用方針（XCDR2/XCDR1 両対応）](adr/0003-opendds-interop-xcdr2.md)
+- [ADR-0004: Secure-by-Default × High-Observability UX アーキテクチャ](adr/0004-secure-observable-ux.md)

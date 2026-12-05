@@ -1,23 +1,23 @@
 version: 2
-project_name: go_sh0jitmy_template
+project_name: go-rtps
 
 before:
   hooks:
     - go mod tidy
 
 builds:
-  - id: app
-    binary: app
-    main: ./cmd/app
+  - id: rtps-idl
+    binary: rtps-idl
+    main: ./cmd/rtps-idl
     env:
       - CGO_ENABLED=0
     flags:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/shjtmy/go_sh0jitmy_template/internal/version.Version={{.Version}}
-      - -X github.com/shjtmy/go_sh0jitmy_template/internal/version.Commit={{.Commit}}
-      - -X github.com/shjtmy/go_sh0jitmy_template/internal/version.Date={{.Date}}
+      - -X github.com/shjtmy/go-rtps/internal/version.Version={{.Version}}
+      - -X github.com/shjtmy/go-rtps/internal/version.Commit={{.Commit}}
+      - -X github.com/shjtmy/go-rtps/internal/version.Date={{.Date}}
     goos:
       - linux
       - darwin
@@ -26,18 +26,18 @@ builds:
       - amd64
       - arm64
 
-  - id: web
-    binary: web
-    main: ./cmd/web
+  - id: rtpsctl
+    binary: rtpsctl
+    main: ./cmd/rtpsctl
     env:
       - CGO_ENABLED=0
     flags:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/shjtmy/go_sh0jitmy_template/internal/version.Version={{.Version}}
-      - -X github.com/shjtmy/go_sh0jitmy_template/internal/version.Commit={{.Commit}}
-      - -X github.com/shjtmy/go_sh0jitmy_template/internal/version.Date={{.Date}}
+      - -X github.com/shjtmy/go-rtps/internal/version.Version={{.Version}}
+      - -X github.com/shjtmy/go-rtps/internal/version.Commit={{.Commit}}
+      - -X github.com/shjtmy/go-rtps/internal/version.Date={{.Date}}
     goos:
       - linux
       - darwin

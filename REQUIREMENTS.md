@@ -1,50 +1,40 @@
-# プロジェクト要件および自己評価チェックリスト
+# プロジェクト要件および自己評価チェックリスト (`go-rtps`)
 
-本プロジェクトで実装した成果物が、要求された要件をすべて満たしているかを自己評価するための要件リストです。
-以下のチェックを実行し、スコアを算出します。
+本プロジェクトで実装した成果物が、確定した PRD・アーキテクチャ・品質ガバナンス要件をすべて満たしているかを自己評価するためのチェックリストです。
 
 ## 📋 要件チェックリスト
 
-### 1. プロジェクト初期セットアップ
-- [x] **R-1.1 モジュール名のカスタマイズ**: `go.mod` 内のモジュール名を自身のGitHubリポジトリ名に変更し、サポートするGoのバージョン（最新Go 1.26およびその直前1.25以上）が正しく指定されていること。
-- [x] **R-1.2 GitHub Actions 権限設定**: `tagpr` や `goreleaser` が動作するように、GitHubリポジトリの `Settings > Actions > General > Workflow permissions` で 「Read and write permissions」が許可されていること。
+### 1. プロジェクト構成・Go 1.27 基盤（案 B）
+- [x] **R-1.1 モジュール & Go 1.27.4 SSOT**: `go.mod` が `github.com/shjtmy/go-rtps` および `go 1.27.4` に統一され、CI が `go-version-file: 'go.mod'` を参照していること。
+- [x] **R-1.2 Pure Library & CLI 構成（案 B）**: Web/DB テンプレート残骸を撤去し、`pkg/` + `cmd/rtps-idl` + `cmd/rtpsctl` の最小依存構成（`CGO_ENABLED=0`）となっていること。
+- [x] **R-1.3 Go 1.27 言語機能の活用**: Generic Methods (`dp.Topic[T]`, `dp.Publish[T]`, `dp.Subscribe[T]`), Promoted Fields QoS, 標準 `uuid`, 標準 `crypto/mldsa` を活用していること。
 
-### 2. 品質・セキュリティ基準
-- [x] **R-2.1 セキュアロギング**: `main.go` にて `slog` のマスキング処理が実装されており、ログへの機密情報漏洩が防止されていること。
-- [x] **R-2.2 静的解析のクリア**: `make lint` を実行し、すべての静的解析警告がないクリーンな状態であること。
-- [x] **R-2.3 脆弱性診断のクリア**: `make vulncheck` を実行し、パッケージ脆弱性がないこと。
-- [x] **R-2.4 テストとビルドの保証**: `make test` および `make build` が正常にパスすること。
-- [x] **R-2.5 自動リリースの統合**: `.tagpr` および `.goreleaser.yaml`、各種GitHub Actionsワークフローが配置され、リリースフローが定義されていること。
-- [x] **R-2.6 単体テスト(UT)の網羅**: 実装されたすべての関数・メソッドおよび主要ロジックに対して、対応する単体テスト（UT）が作成されパスしていること（初期サンプルコードは `main_test.go` にて網羅済み）。
-- [x] **R-2.7 テスト品質の自動検証**: `TestMain` での goroutine リーク検出（`goleak`）および `golangci-lint` でのテスト品質監査（`paralleltest` / `testifylint` / `tparallel`）が設定され、テストコードの品質が担保されていること。
-- [x] **R-2.8 ライセンス＆作成者ヘッダーの自動監査**: `make license-check` を通して Go ソースファイルのライセンス・作成者ヘッダーの欠落を自動検証でき、`make license-add` で自動付与できること。
-- [x] **R-2.9 E2Eテストの実装**: Web APIやCLIの主要なユースケース（ユーザーフロー）を検証するためのE2E（エンドツーエンド）テスト、またはそれに準ずる統合テストが実装されパスしていること（同梱スキル `golang-e2e-testing` の指針に準拠）。
-- [x] **R-2.10 OpenAPI 駆動開発の準拠**: `api/openapi.yaml` から `oapi-codegen` でコードを自動生成し、CIでの差分チェックが正常に通ること。
-- [x] **R-2.11 データベースアクセス (ent + SQLite)**: CGOを必要としない純粋な Go 実装の SQLite ドライバーを使用して、`ent` ORM 経由でデータベースアクセスおよび自動マイグレーションが動作すること。
-- [x] **R-2.12 Bearer 認証ミドルウェア**: `Authorization: Bearer` トークンを検証する Gin ミドルウェアが実装され、E2Eテストで検証されていること。
-- [x] **R-2.13 HTTPS & 自動証明書更新 (autocert)**: Let's Encrypt / autocert および HSTS/HTTPS リダイレクト機能が実装されていること。
-- [x] **R-2.14 OTel ログ戦略と監査ログ分離**: OpenTelemetry トレースコンテキストを `log/slog` に紐付けてログへ `trace_id` / `span_id` を自動注入し、重要なセキュリティイベントに `log_type: "audit"` 属性を付与して通常ログと分離していること。
-- [x] **R-2.15 OTel メトリクス計装（Prometheus Exporter）と低カーディナリティの遵守**: OTel Metrics API (`otel/metric`) を用いてリクエスト数および遅延を計装し、`otel/exporters/prometheus` 経由で `/metrics` から Prometheus 形式で提供し、動的パラメータを排除した低カーディナリティを遵守していること。
-- [x] **R-2.16 安全な pprof プロファイリングの有効化（localhostバインド）**: 本番環境での分析を想定し、pprof ポート（`127.0.0.1:6060`）を外部公開せずに localhost にのみバインドした独立したMuxで安全に有効化していること。
+### 2. IDL 4.2 + OpenDDS Pragma + ROS 2 `.msg` コンパイラ
+- [x] **R-2.1 OMG IDL 4.2 & OpenDDS Pragma 解析**: `module`, `struct`, `enum`, `typedef`, `const`, `sequence`, `array`, `@topic`, `@key`, `@optional`, `@id`, `@appendable`, `@sensitive`, `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY` を解析できること。
+- [x] **R-2.2 ROS 2 `.msg` 互換解析**: `.msg` 構文（`string<=N`, `T[N]`, `T[]`, `T[<=N]`, 定数, `# @key`, `# @sensitive`）および `pkg::msg::dds_::Type_` 型名マッピングをサポートすること。
+- [x] **R-2.3 セキュリティ・互換リント & コード生成**: `IDL-SEC001`（unbounded DoS 警告）、`IDL-SEC002`（機密語彙 `@sensitive` 漏れ警告）、`IDL-INTEROP001`、および XCDR1/XCDR2 ゼロリフレクションコーデック・`KeyHash()`・`slog.LogValuer` 自動マスクを生成できること。
 
-### 3. 高度な運用・可観測性・UI機能 (Musubi ナレッジ統合)
-- [x] **R-3.1 スタンドアロン HTMX Web ダッシュボード (Node.js 不要)**: `//go:embed` によるローカルアセット内包、HTMX によるリアルタイムメトリクス更新とコンポーネント指向 UI が実装されていること。
-- [x] **R-3.2 静的サイト事前レンダリング出力 (SSG)**: 同一の Go テンプレートから静的 HTML とアセットを事前生成する `ExportStaticSite` / `make ssg-build` が実装されていること。
-- [x] **R-3.3 改変検知付き SQLite バックアップ＆アトミックリストア**: SHA-256 チェックサム付きマニフェストによるバックアップアーカイブ（`tar.gz`）の作成、破損検知、アトミックなトランザクション復元が実装され、E2Eテストで検証されていること。
-- [x] **R-3.4 データ保持期間自動パージ (Retention Cleaner)**: 保持期間を超過した古いバックアップファイルおよび時系列レコードを自動パージする機能が実装され、API およびテストで検証されていること。
-- [x] **R-3.5 多層 E2E テストフレームワーク**: `make sqlite-e2e`（No-Docker高速E2E）、`make frontend-e2e`（Headless Chrome UI検証＆スナップショット＆HTMLレポート）、`make docker-e2e`（Dockerフルスタック＆Grafana検証）の多層テストが整備されていること。
-- [x] **R-3.6 統合可観測性スタック (VictoriaMetrics + Grafana)**: Docker Compose 環境下で VictoriaMetrics による軽量スクレイピングと Grafana ダッシュボード自動プロビジョニングが整備されていること。
-- [x] **R-3.7 AI カスタムスキル体系の整備 (Claude & Antigravity 両対応)**: 30種類の専門スキルが `.claude/skills/` および `.agents/skills/` に配備され、`make check` により構文検証をパスすること。
-- [x] **R-3.8 リリース管理＆Go バージョン SSOT**: `go-version-file: 'go.mod'` により Go バージョンを `go.mod` に一元管理し、`internal/version/version.go` から GoReleaser v2 `-ldflags` によるメタデータ埋め込みが実装されていること。
-- [x] **R-3.9 E2E テスト HTML レポート自動生成＆GitHub Pages デプロイ**: `scripts/generate_e2e_report.py` / `scripts/e2e_report.sh` による機密サニタイズ付きスタンドアロン HTML レポート生成と GitHub Pages への自動デプロイが整備されていること。
-- [x] **R-3.10 Dewy によるプル型バイナリ自動デプロイツールキット**: S3互換オブジェクトストレージ連携、SOPS/age シークレット管理、systemd / Docker Compose 環境、およびデプロイワークフロー (`deploy.yml`) がテンプレート化されていること。
-- [x] **R-3.11 ドキュメント＆Lint ガバナンス・Dependabot 自動マージ**: UX 変化時のドキュメント都度同期、ゼロ Lint 容認の静的解析ガバナンス、および Dependabot グルーピング＆自動マージパイプラインが導入されていること。
+### 3. RTPS 2.3/2.4 プロトコル & OpenDDS 相互運用
+- [x] **R-3.1 XCDR1 & XCDR2 コーデック**: XCDR1（8B align）と XCDR2（4B align + Delimited `DHEADER`）の双方向シリアライズおよび `cdr.Limits` による DoS 防御が実装されていること。
+- [x] **R-3.2 RTPS ワイヤ & サブメッセージ**: Header、全標準サブメッセージ、`SEC_*`/`SRTPS_*`、`Receiver` 状態機械が LE/BE 往復テストおよび Fuzz テストをパスすること。
+- [x] **R-3.3 Behavior 層 & Reliable 再送**: `Writer`/`Reader` による `HEARTBEAT`/`ACKNACK`/`GAP` 再送制御および `DATA_FRAG` 分割再構成が動作すること。
+- [x] **R-3.4 SPDP / SEDP & OpenDDS 交渉**: SPDP/SEDP 自動発見、`PID_DATA_REPRESENTATION` (XCDR2/XCDR1) 交渉、および原因・修正ヒント付き RxO QoS 不一致診断が動作すること。
+- [x] **R-3.5 OpenDDS 相互運用テストスイート**: `test/interop/opendds/` に `.idl` / `.msg` / `rtps.ini` と自動検証テストが整備されていること。
+
+### 4. セキュア × 高観測性 UX & CLI
+- [x] **R-4.1 DDS-Security 暗号・認証・ACL**: AES-256-GCM 全体保護（`SRTPS_*`）、単調リプレイ防御、Fail-Closed Domain/Topic ACL、X.509 + ML-DSA-65 署名が実装・検証されていること。
+- [x] **R-4.2 セキュアロギング & 監査ログ分離**: `o11y.SanitizingHandler` による機密自動マスク、OTel トレース相関、および `log_type="audit"` 監査ログ分離が実装されていること。
+- [x] **R-4.3 OTel / Prometheus & ローカル限定診断プレーン**: 低カーディナリティメトリクス（PromQL コメント付き）と Fail-Closed なループバック/0600 UDS 診断サーバが実装されていること。
+- [x] **R-4.4 `rtps-idl` & `rtpsctl` CLI**: `idl gen/check`, `doctor`, `inspect`, `discover`, `version` がビルドおよび単体テストをパスすること。
+
+### 5. 品質・テスト・リリースガバナンス
+- [x] **R-5.1 並行安全性 & リークゼロ**: `-race` テスト全件パス、core package (`pkg/...`) カバレッジ 80% 以上、`goleak` による goroutine リーク 0 が保証されていること。
+- [x] **R-5.2 静的解析・ライセンス・リリース検証**: `make lint` エラー 0、`make license-check` パス、`make fuzz` パス、`make build` パス、`make release-check` パス、および ADR-0001〜0004 が記録されていること。
 
 ---
 
 ## 📈 自己評価結果
 
-- **合計要件数**: 29
-- **達成要件数**: 29 / 29
-- **適合率 (達成数/29)**: 100.00 %
-
+- **合計要件数**: 17
+- **達成要件数**: 17 / 17
+- **適合率 (達成数/17)**: 100.00 %
