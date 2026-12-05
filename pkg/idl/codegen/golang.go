@@ -214,11 +214,11 @@ func emitStruct(b *bytes.Buffer, st *ast.Struct, enumSet map[string]bool) error 
 		}
 	}
 	if len(keyFields) > 0 {
-		fmt.Fprintf(b, "func (m *%s) KeyHash() ([16]byte, error) {\n\tenc := cdr.NewEncoder(cdr.CDRBE, nil)\n", goName)
+		fmt.Fprintf(b, "func (m *%s) KeyHash() ([16]byte, error) {\n\tenc := cdr.NewEncoder(cdr.CDRBE, nil)\n\tif err := func() error {\n", goName)
 		for _, f := range keyFields {
-			emitEncodeExpr(b, "m."+toPascal(f.Name), f.Type, enumSet, "\t")
+			emitEncodeExpr(b, "m."+toPascal(f.Name), f.Type, enumSet, "\t\t")
 		}
-		b.WriteString("\treturn cdr.ComputeKeyHash(enc.Bytes()), nil\n}\n\n")
+		b.WriteString("\t\treturn nil\n\t}(); err != nil {\n\t\treturn [16]byte{}, err\n\t}\n\treturn cdr.ComputeKeyHash(enc.Bytes()), nil\n}\n\n")
 	}
 
 	return nil
