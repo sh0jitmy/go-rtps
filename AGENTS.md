@@ -1,56 +1,22 @@
-# AGENTS.md - Antigravity Agent Guidelines
+# AGENTS.md - Antigravity Agent Guidelines for `go-rtps`
 
-This document provides behavioral constraints, architectural conventions, and execution workflows for Google Antigravity and other AI coding agents working in this repository.
+This document provides behavioral constraints, architectural conventions, and execution workflows for AI coding agents working in `go-rtps`.
 
 ## Repository Overview
 
-`go_template` is an enterprise-grade Go repository template providing:
-1. **Zero-npm Standalone HTMX Dashboard & SSG**: High-performance UI server (`internal/web`) using `//go:embed`, local HTMX (`static/js/htmx.min.js`), and pre-rendered static site export.
-2. **SQLite Governance & Reliability**: CGO-free WAL-mode persistence, SHA-256 verified backup archives (`tar.gz`), atomic transactional restore, and retention cleaner.
-3. **Multi-Tier E2E Testing Framework & HTML Reports**: Fast No-Docker SQLite E2E (`make sqlite-e2e`), Headless Chrome frontend UI assertions (`make frontend-e2e`), Docker Compose full-stack E2E (`make docker-e2e`), and sanitized HTML report export with GitHub Pages automated deployment (`make e2e-report`).
-4. **Production Observability & Dewy Deployment**: VictoriaMetrics, Prometheus metric endpoint (`/metrics`), pprof (`127.0.0.1:6060`), pre-provisioned Grafana dashboards (`deploy/grafana/`), and Dewy pull-based binary auto-deployment templates (`deploy/dewy/`).
-5. **SSOT Version Management & Governance**: Version centrally defined in `internal/version/version.go`, Go version unified across GitHub Actions and `go.mod` via `go-version-file: 'go.mod'`, release automation via GoReleaser v2, zero-lint tolerance, and UX documentation governance.
+`go-rtps` is a Pure Go 1.27 (`CGO_ENABLED=0`) OMG DDSI-RTPS 2.3/2.4 protocol library and unified OMG IDL 4.2 / OpenDDS `#pragma` / ROS 2 `.msg` compiler with OpenDDS interoperability and Secure-by-Default × High-Observability UX:
+1. **XCDR1 & XCDR2 Codec (`pkg/cdr`)**: Defensive bounds-checked CDR serialization supporting XCDR1 (8-byte align) and XCDR2 (4-byte align + `@appendable` DHEADER).
+2. **Unified IDL / ROS `.msg` Compiler (`pkg/idl`, `cmd/rtps-idl`)**: Parses IDL 4.2, OpenDDS pragmas, and ROS 2 `.msg` into a shared AST, performs security/interop linting (`IDL-SEC001`, `IDL-SEC002`, `IDL-INTEROP001`), and emits zero-reflection Go 1.27 codecs with `@sensitive` `slog.LogValuer` redaction.
+3. **RTPS 2.3/2.4 Wire, Behavior, Transport & Discovery (`pkg/rtps/...`)**: Standard + DDS-Security submessages, `Receiver` state machine, Reliable `HEARTBEAT`/`ACKNACK`/`GAP` retransmission, `DATA_FRAG` reassembly, `UDPv4` (with CIDR allowlist) / `MemoryTransport`, SPDP/SEDP discovery, and OpenDDS `PID_DATA_REPRESENTATION` negotiation.
+4. **DDS-Security & Secure Observability (`pkg/security`, `pkg/o11y`)**: AES-256-GCM message protection with replay defense, Fail-Closed ACL, X.509 + Go 1.27 `crypto/mldsa` signing, `slog` sanitizer with `log_type="audit"` separation, low-cardinality OTel/Prometheus metrics, and Fail-Closed loopback/0600 UDS diagnostic plane.
+5. **Go 1.27 DDS API & CLI (`pkg/dds`, `cmd/rtpsctl`)**: Generic Methods (`dp.Publish[T]`, `dp.Subscribe[T]`), `iter.Seq2` sample iteration, and `rtpsctl` diagnostics.
 
 ---
 
 ## Agent Behavioral Rules
 
-1. **Custom Skills First**:
-   - Relevant skills are located in `.agents/skills/` and `.claude/skills/`.
-   - Adhere to `golang-htmx-frontend`, `golang-sqlite-governance`, `multi-tier-e2e-testing`, `observability-stack`, `dewy-deployment`, `github-pages-e2e-report`, `documentation-governance`, and `golang-lint-governance` for architecture and implementation decisions.
-2. **License Header Integrity**:
-   - Every Go source file must contain the standard Apache-2.0 and Author header.
-   - Always verify with `make license-check` before concluding tasks.
-3. **SSOT Principle**:
-   - Never hardcode Go versions in GitHub Actions workflows; always use `go-version-file: 'go.mod'`.
-   - Version injection must go through `internal/version.Version`.
-4. **Test Isolation**:
-   - In Go unit/integration tests (`internal/...`), isolate SQLite memory databases using distinct connection names (`fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())`) to ensure parallel safety.
-5. **Requirements Compliance**:
-   - After updating features or configurations, execute `make self-eval` and ensure 100% compliance in `REQUIREMENTS.md`.
-
----
-
-## Standard Development & Testing Commands
-
-```bash
-# Code generation & formatting
-make generate
-make fmt
-make lint
-
-# Verification & Multi-Tier E2E
-make test            # Unit tests with -race and coverage check
-make sqlite-e2e      # Ultra-fast No-Docker SQLite E2E
-make frontend-e2e    # Headless Chrome HTMX UI & snapshot verification
-make docker-e2e      # Multi-container Docker Compose E2E
-make ssg-build       # Static site generation export
-make e2e-report      # Run E2E tests and generate standalone HTML report
-
-# Release & Governance
-make release-check   # Validate GoReleaser v2 configuration
-make license-check   # Verify license headers
-make check           # Validate skill frontmatter
-make workflow-check  # Validate GitHub Actions workflows
-make self-eval       # Update REQUIREMENTS.md checklist & compliance score
-```
+1. **License Header Integrity**: Every `.go` file must contain the standard Apache-2.0 and Author header (`make license-check`).
+2. **SSOT Principle**: Go version is unified in `go.mod` (`go 1.27.4`); GitHub Actions workflows must use `go-version-file: 'go.mod'`. Version metadata lives in `internal/version/version.go`.
+3. **Zero-Lint & Parallel-Test Governance**: `make lint` (`golangci-lint run ./...`) must pass with 0 issues; all unit tests use `t.Parallel()` and `goleak` verifies zero goroutine leaks.
+4. **Security & Redaction Invariants**: Never bind diagnostic/metrics/pprof endpoints outside loopback or `0600` UDS; never log unredacted `@sensitive` fields or raw secrets.
+5. **Requirements Compliance**: Run `make self-eval` and maintain 100% compliance in `REQUIREMENTS.md`.

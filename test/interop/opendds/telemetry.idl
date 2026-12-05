@@ -1,0 +1,21 @@
+#pragma DCPS_DATA_TYPE "opendds_demo::Telemetry"
+#pragma DCPS_DATA_KEY "opendds_demo::Telemetry sensor_id"
+
+module opendds_demo {
+  enum SensorState {
+    OK = 0,
+    DEGRADED = 1,
+    FAULT = 2
+  };
+
+  @topic
+  @appendable
+  @OpenDDS::data_representation(XCDR2)
+  struct Telemetry {
+    @key string<64> sensor_id;
+    double temperature_c;
+    SensorState state;
+    @sensitive string<128> auth_token;
+    sequence<octet, 128> metadata;
+  };
+};

@@ -1,67 +1,43 @@
-# Makefile for Go Development & Custom Skills Management
+# Makefile for go-rtps (Go 1.27 Pure Go DDS / RTPS & IDL/MSG Compiler)
 
-.PHONY: help check install install-agents install-all self-eval generate test fmt lint tidy vulncheck build release-check release-snapshot license-check license-add migration-diff clean openapi-lint publish-pr ai-pr run sqlite-e2e frontend-e2e docker-e2e ssg-build demo e2e-report workflow-check
+.PHONY: help check install install-agents install-all self-eval generate test fuzz fmt lint tidy vulncheck build release-check release-snapshot license-check license-add publish-pr ai-pr workflow-check interop-opendds clean
 
 help:
 	@echo "Available commands:"
 	@echo "  Go Development & Testing:"
-	@echo "    openapi-lint     Validate OpenAPI spec with Spectral"
-	@echo "    generate         Generate OpenAPI and ent entity code"
+	@echo "    generate         Run go generate across the repository"
 	@echo "    fmt              Format Go source files"
 	@echo "    lint             Run golangci-lint static analysis"
 	@echo "    tidy             Run go mod tidy"
 	@echo "    vulncheck        Run govulncheck vulnerability scanner"
-	@echo "    test             Run Go tests with race detector and coverage"
-	@echo "    build            Build binaries to bin/app and bin/web"
-	@echo "    run              Run local standalone stack (Core API + Web Dashboard)"
-	@echo "    sqlite-e2e       Run fast standalone SQLite E2E test (No-Docker)"
-	@echo "    frontend-e2e     Run standalone HTMX frontend E2E test & snapshot suite"
-	@echo "    docker-e2e       Run full-stack Docker Compose E2E test & Grafana assertions"
-	@echo "    ssg-build        Generate pre-rendered static site HTML and assets (SSG)"
-	@echo "    demo             Launch full-stack interactive demo with seeded data"
+	@echo "    test             Run Go tests with race detector and coverage (>= 80%)"
+	@echo "    fuzz             Run short fuzz tests on CDR, RTPS wire, and IDL/MSG parsers"
+	@echo "    build            Build binaries to bin/rtps-idl and bin/rtpsctl"
+	@echo "    interop-opendds  Run OpenDDS interoperability test suite (requires Docker)"
 	@echo "    release-check    Validate GoReleaser configuration"
 	@echo "    release-snapshot Run GoReleaser snapshot build"
 	@echo "    license-check    Verify license & author headers in Go files"
 	@echo "    license-add      Automatically add license headers to Go files"
-	@echo "    migration-diff   Generate DB migration SQL file with Atlas"
-	@echo "    publish-pr       Verify formatting/lints/tests, push to origin, and create GitHub PR"
-	@echo "    ai-pr            Trigger AI agent to draft a GitHub PR in Japanese"
-	@echo "    e2e-report       Run E2E tests and generate HTML report for GitHub Pages"
 	@echo "    workflow-check   Validate GitHub Actions workflow YAML syntax"
-	@echo "  Custom Skills Management:"
+	@echo "  Custom Skills & Governance:"
 	@echo "    check            Validate custom skill frontmatter and syntax"
-	@echo "    install          Install custom skills globally to ~/.claude/skills/"
-	@echo "    install-agents   Install/Sync custom skills to .agents/skills/ (Antigravity)"
 	@echo "    install-all      Install custom skills to both Claude and Antigravity"
-	@echo "    self-eval        Run requirements self-evaluation and update checklist"
+	@echo "    self-eval        Run requirements self-evaluation and update REQUIREMENTS.md"
 	@echo "  General:"
 	@echo "    clean            Clean up build artifacts and temporary files"
 
-# --- Go Development ---
-
-openapi-lint:
-	@echo "==> Running Spectral lint on OpenAPI spec..."
-	@if command -v spectral >/dev/null 2>&1; then \
-		NODE_OPTIONS="--no-deprecation" spectral lint api/openapi.yaml; \
-	elif command -v npx >/dev/null 2>&1; then \
-		NODE_OPTIONS="--no-deprecation" npx -y @stoplight/spectral-cli lint api/openapi.yaml; \
-	else \
-		echo "Spectral CLI is not installed and npx is not available. Please install it."; \
-		exit 1; \
-	fi
-
-generate: openapi-lint
-	@echo "==> Generating code from schema..."
+generate:
+	@echo "==> Running go generate..."
 	@go generate ./...
 
-fmt: generate
+fmt:
 	@echo "==> Formatting Go source files..."
 	@go fmt ./...
 	@if command -v golangci-lint >/dev/null 2>&1; then \
 		golangci-lint run --fix ./...; \
 	fi
 
-lint: generate
+lint:
 	@echo "==> Running golangci-lint..."
 	@golangci-lint run ./...
 
@@ -73,39 +49,25 @@ vulncheck:
 	@echo "==> Running govulncheck..."
 	@go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-test: generate
+test:
 	@bash scripts/check_coverage.sh
 
-build: generate
+fuzz:
+	@echo "==> Running fuzz tests (short CI budget)..."
+	@go test -fuzz=FuzzDecodeXCDR -fuzztime=3s ./pkg/cdr
+	@go test -fuzz=FuzzDecodeMessage -fuzztime=3s ./pkg/rtps/messages
+	@go test -fuzz=FuzzParseIDL -fuzztime=3s ./pkg/idl/idl4
+	@go test -fuzz=FuzzParseROSMSG -fuzztime=3s ./pkg/idl/rosmsg
+
+build:
 	@echo "==> Building binaries..."
 	@mkdir -p bin
-	@go build -v -o bin/app ./cmd/app
-	@go build -v -o bin/web ./cmd/web
+	@go build -v -o bin/rtps-idl ./cmd/rtps-idl
+	@go build -v -o bin/rtpsctl ./cmd/rtpsctl
 
-run: build
-	@echo "==> Starting local standalone servers..."
-	@bash scripts/run_local.sh
-
-sqlite-e2e: build
-	@echo "==> Running Standalone SQLite E2E tests..."
-	@bash scripts/sqlite_e2e.sh
-
-frontend-e2e: build
-	@echo "==> Running Standalone HTMX Frontend E2E tests..."
-	@bash scripts/frontend_e2e.sh
-
-docker-e2e:
-	@echo "==> Running Full-Stack Docker Compose E2E tests..."
-	@bash scripts/docker_e2e.sh
-
-ssg-build:
-	@echo "==> Generating static site export (SSG)..."
-	@mkdir -p dist/static-site
-	@go run ./cmd/web --ssg-export dist/static-site
-
-demo:
-	@echo "==> Starting Full-Stack Live Demo..."
-	@bash scripts/demo.sh
+interop-opendds: build
+	@echo "==> Running OpenDDS interoperability suite..."
+	@bash test/interop/opendds/run_interop.sh
 
 release-check:
 	@echo "==> Validating GoReleaser configuration..."
@@ -131,29 +93,11 @@ license-add:
 	@echo "==> Adding license headers to Go source files..."
 	@python3 scripts/check_license.py --add
 
-migration-diff:
-	@if [ -z "$(name)" ]; then \
-		echo "Error: name is required. Usage: make migration-diff name=migration_name"; \
-		exit 1; \
-	fi
-	@if ! command -v atlas >/dev/null 2>&1; then \
-		echo "Atlas CLI is not installed. Please install it from: https://atlasgo.io/"; \
-		exit 1; \
-	fi
-	@echo "==> Generating DB migration DDL with Atlas..."
-	@mkdir -p ent/migrate/migrations
-	@atlas migrate diff $(name) \
-		--dir "file://ent/migrate/migrations" \
-		--to "ent://ent/schema" \
-		--dev-url "sqlite://dev?mode=memory"
-
 publish-pr:
 	@bash scripts/publish_pr.sh
 
 ai-pr:
 	@claude "github-pr-creator スキルを使用して、現在のブランチの変更とコミットログを分析し、pull_request_template.md に従って日本語のプルリクエストをドラフト（下書き）で作成してください。"
-
-# --- Custom Skills Management ---
 
 check:
 	@echo "==> Validating skill files format..."
@@ -163,13 +107,11 @@ install:
 	@echo "==> Installing custom skills globally to ~/.claude/skills/..."
 	@mkdir -p ~/.claude/skills/
 	@cp -R .claude/skills/* ~/.claude/skills/
-	@echo "Claude skills successfully installed!"
 
 install-agents:
 	@echo "==> Syncing custom skills to .agents/skills/ (Antigravity)..."
 	@mkdir -p .agents/skills/
 	@cp -R .claude/skills/* .agents/skills/
-	@echo "Antigravity skills successfully synced!"
 
 install-all: install install-agents
 	@echo "All custom skills successfully installed for Claude and Antigravity!"
@@ -178,25 +120,18 @@ self-eval:
 	@echo "==> Running self-evaluation..."
 	@python3 scripts/self_eval.py
 
-e2e-report: build
-	@echo "==> Running E2E tests and generating HTML report..."
-	@bash scripts/e2e_report.sh
-
 workflow-check:
 	@echo "==> Validating GitHub Actions workflow files..."
 	@if command -v actionlint >/dev/null 2>&1; then \
 		actionlint; \
 	else \
-		echo "actionlint is not installed. Install with: brew install actionlint"; \
-		echo "Falling back to YAML syntax check..."; \
+		echo "actionlint is not installed. Falling back to YAML syntax check..."; \
 		for f in .github/workflows/*.yml; do \
-			python3 -c "import yaml; yaml.safe_load(open('$$f'))" && echo "  ✅ $$f" || echo "  ❌ $$f"; \
+			python3 -c "import yaml; yaml.safe_load(open('$$f'))" && echo "  OK $$f" || echo "  FAIL $$f"; \
 		done; \
 	fi
 
-# --- General ---
-
 clean:
 	@echo "==> Cleaning up build artifacts..."
-	@rm -rf bin/ dist/ ent/migrate/migrations/ test_reports/
+	@rm -rf bin/ dist/ coverage.out test_reports/
 	@go clean -testcache
