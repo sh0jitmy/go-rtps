@@ -1,6 +1,6 @@
 # Makefile for go-rtps (Go 1.27 Pure Go DDS / RTPS & IDL/MSG Compiler)
 
-.PHONY: help check install install-agents install-all self-eval generate test fuzz fmt lint tidy vulncheck build release-check release-snapshot license-check license-add publish-pr ai-pr workflow-check interop-opendds clean
+.PHONY: help check install install-agents install-all self-eval generate test e2e e2e-report fuzz fmt lint tidy vulncheck build release-check release-snapshot license-check license-add publish-pr ai-pr workflow-check interop-opendds clean
 
 help:
 	@echo "Available commands:"
@@ -11,6 +11,8 @@ help:
 	@echo "    tidy             Run go mod tidy"
 	@echo "    vulncheck        Run govulncheck vulnerability scanner"
 	@echo "    test             Run Go tests with race detector and coverage (>= 80%)"
+	@echo "    e2e              Run dedicated end-to-end tests (test/e2e & OpenDDS interop)"
+	@echo "    e2e-report       Run full E2E/unit tests and generate GitHub Pages HTML report"
 	@echo "    fuzz             Run short fuzz tests on CDR, RTPS wire, and IDL/MSG parsers"
 	@echo "    build            Build binaries to bin/rtps-idl and bin/rtpsctl"
 	@echo "    interop-opendds  Run OpenDDS interoperability test suite (requires Docker)"
@@ -51,6 +53,13 @@ vulncheck:
 
 test:
 	@bash scripts/check_coverage.sh
+
+e2e: build
+	@echo "==> Running go-rtps E2E & OpenDDS interop tests..."
+	@go test -v -race -count=1 ./test/e2e/... ./test/interop/...
+
+e2e-report:
+	@bash scripts/e2e_report.sh
 
 fuzz:
 	@echo "==> Running fuzz tests (short CI budget)..."

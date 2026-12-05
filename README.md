@@ -77,6 +77,8 @@ for sample, err := range reader.Samples(ctx) {
 | コマンド | 説明 |
 | :--- | :--- |
 | `make test` | `-race` および `pkg/...` カバレッジ 80% 以上チェック付きテスト |
+| `make e2e` | 実バイナリ (`rtps-idl`/`rtpsctl`)・暗号化 UDPv4・OpenDDS 相互運用の E2E テスト |
+| `make e2e-report` | E2E/全テスト実行＋機密サニタイズ付き GitHub Pages 用 HTML レポート生成 (`test_reports/index.html`) |
 | `make fuzz` | `pkg/cdr`, `pkg/rtps/messages`, `pkg/idl/idl4`, `pkg/idl/rosmsg` のファジング検証 |
 | `make lint` | `golangci-lint`（v2）によるゼロ警告チェック |
 | `make build` | `bin/rtps-idl` および `bin/rtpsctl` のビルド |

@@ -28,6 +28,7 @@
 <!-- 実施した検証にチェックを入れてください。 -->
 - [ ] `make lint` が 0 issues で成功することを確認した
 - [ ] `make test` が `-race`・`goleak`・`pkg/...` カバレッジ 80% 以上で PASS することを確認した
+- [ ] `make e2e-report` で E2E テスト全件 PASS および GitHub Pages 用 HTML レポート生成を確認した
 - [ ] `make fuzz` でパニック・クラッシュがないことを確認した
 - [ ] `make vulncheck` で影響する脆弱性が 0 件であることを確認した
 - [ ] `make build` で `bin/rtps-idl` および `bin/rtpsctl` がビルドできることを確認した

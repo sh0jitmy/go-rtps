@@ -30,11 +30,12 @@
 ### 5. 品質・テスト・リリースガバナンス
 - [x] **R-5.1 並行安全性 & リークゼロ**: `-race` テスト全件パス、core package (`pkg/...`) カバレッジ 80% 以上、`goleak` による goroutine リーク 0 が保証されていること。
 - [x] **R-5.2 静的解析・ライセンス・リリース検証**: `make lint` エラー 0、`make license-check` パス、`make fuzz` パス、`make build` パス、`make release-check` パス、および ADR-0001〜0004 が記録されていること。
+- [x] **R-5.3 E2E テスト & リリース時 GitHub Pages 自動レポート公開**: `test/e2e/` による実バイナリ・暗号化 UDPv4・診断 UDS の E2E テストが実装され、`make e2e-report` およびリリースワークフロー (`.github/workflows/deploy.yml`) により機密サニタイズ済み HTML レポートと履歴 (`history.json`) が GitHub Pages へ自動デプロイされること。
 
 ---
 
 ## 📈 自己評価結果
 
 - **合計要件数**: 17
-- **達成要件数**: 17 / 17
-- **適合率 (達成数/17)**: 100.00 %
+- **達成要件数**: 18 / 18
+- **適合率 (達成数/18)**: 100.00 %
