@@ -1,14 +1,16 @@
-# ADR-0002: OMG IDL 4.2 + OpenDDS Pragma + ROS 2 `.msg` の統一 IR コンパイラ
+# ADR-0002: Unified OMG IDL 4.2 + OpenDDS Pragma + ROS 2 `.msg` IR Compiler
 
-- **ステータス**: Accepted
-- **日付**: 2026-11-29
+**English** | [日本語](ja/0002-unified-idl-rosmsg-compiler.md)
 
-## 背景 (Context)
-OpenDDS 利用者は OMG IDL 4.2（`@topic`, `@key`, `@appendable`, `@OpenDDS::data_representation`）およびレガシー `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY` を使用し、ロボティクス利用者は ROS 2 `.msg` ファイルを使用する。
+- **Status**: Accepted
+- **Date**: 2026-11-29
 
-## 決定 (Decision)
-`pkg/idl/idl4` と `pkg/idl/rosmsg` の 2 つのフロントエンドパーサを共通中間表現 `pkg/idl/ast` へ正規化し、`pkg/idl/sem`（型解決・OpenDDS pragma 適用・セキュリティ/DoS リント）および `pkg/idl/codegen`（ゼロリフレクション XCDR1/XCDR2 コーデック + `KeyHash()` + `@sensitive` マスク付き `slog.LogValuer`）を共有する。
+## Context
+OpenDDS users author schemas in OMG IDL 4.2 (`@topic`, `@key`, `@appendable`, `@OpenDDS::data_representation`) as well as legacy `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY`, while robotics developers commonly author ROS 2 `.msg` files.
 
-## 結果・影響 (Consequences)
-- `.idl` と `.msg` の両方で同一の高信頼なコード生成とセキュリティリント (`IDL-SEC001`, `IDL-SEC002`) を享受できる。
-- ROS 2 `.msg` は既定で `pkg::msg::dds_::Type_` の DDS 型名へマッピングされ、OpenDDS / ROS 2 とそのまま相互運用可能。
+## Decision
+Parse both OMG IDL 4.2 (`pkg/idl/idl4`) and ROS 2 `.msg` (`pkg/idl/rosmsg`) into a single unified intermediate representation (`pkg/idl/ast`), sharing semantic analysis and security/interop linting (`pkg/idl/sem`) as well as zero-reflection Go 1.27 code generation (`pkg/idl/codegen`).
+
+## Consequences
+- Both `.idl` and `.msg` inputs automatically receive identical XCDR1/XCDR2 codecs, `KeyHash()`, `@sensitive` `slog.LogValuer` redaction, and compile-time security lints (`IDL-SEC001`, `IDL-SEC002`).
+- ROS 2 `.msg` types map by default to `pkg::msg::dds_::Type_`, matching ROS 2 and OpenDDS conventions.

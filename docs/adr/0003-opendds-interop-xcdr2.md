@@ -1,15 +1,17 @@
-# ADR-0003: OpenDDS 最優先の相互運用方針（XCDR2/XCDR1 両対応と PID_DATA_REPRESENTATION 交渉）
+# ADR-0003: OpenDDS-First Interoperability (XCDR2/XCDR1 & PID_DATA_REPRESENTATION)
 
-- **ステータス**: Accepted
-- **日付**: 2026-11-29
+**English** | [日本語](ja/0003-opendds-interop-xcdr2.md)
 
-## 背景 (Context)
-OpenDDS 3.20 以降の DataWriter は既定で **XCDR2**（最大 4 バイトアラインメント、`@appendable` に対する 4 バイト `DHEADER`）を送信し、DataReader は XCDR2 と XCDR1 の両方を受け入れる。XCDR1 のみの実装では OpenDDS のデフォルト設定と通信できない。
+- **Status**: Accepted
+- **Date**: 2026-11-29
 
-## 決定 (Decision)
-1. `pkg/cdr` で XCDR1 (`CDR_LE`/`CDR_BE`, max align 8) と XCDR2 (`XCDR2_LE`/`XCDR2_BE`/`D_CDR2_*`, max align 4 + Delimited header) の双方を完全実装する。
-2. `pkg/rtps/discovery` の SEDP で `PID_DATA_REPRESENTATION` (`0x0073`) を送受信し、Writer 既定 `[XCDR2]`・Reader 既定 `[XCDR2, XCDR1]` として OpenDDS と自動交渉する。
-3. 不一致時は `DiagnosticEvent` (`DDS_INCOMPATIBLE_QOS`) として原因と修正案を即時通知する。
+## Context
+OpenDDS 3.20+ DataWriters default to **XCDR2** (max 4-byte alignment and 4-byte `DHEADER` for `@appendable` structs), while DataReaders accept both XCDR2 and XCDR1. An XCDR1-only implementation fails to interoperate with modern OpenDDS defaults.
 
-## 結果・影響 (Consequences)
-- OpenDDS 3.20+ のデフォルト構成と追加設定なしで相互運用可能。レガシー XCDR1 ピアとも自動フォールバック交渉が可能。
+## Decision
+1. Implement both XCDR1 (`CDR_LE`/`CDR_BE`, max 8-byte alignment) and XCDR2 (`XCDR2_LE`/`XCDR2_BE`/`D_CDR2_*`, max 4-byte alignment + `DHEADER`) natively in `pkg/cdr`.
+2. Advertise and negotiate `PID_DATA_REPRESENTATION` (`0x0073`) in SEDP (`pkg/rtps/discovery`), defaulting Writers to `[XCDR2]` and Readers to `[XCDR2, XCDR1]`.
+3. Surface representation mismatches immediately as structured `DiagnosticEvent` (`DDS_INCOMPATIBLE_QOS`) entries with remediation hints.
+
+## Consequences
+- Out-of-the-box interoperability with OpenDDS 3.20+ defaults as well as legacy XCDR1 peers via automatic negotiation.
