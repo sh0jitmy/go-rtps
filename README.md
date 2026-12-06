@@ -1,36 +1,38 @@
-# go-rtps — Pure Go 1.27 DDS / RTPS プロトコル & IDL / ROS `.msg` コンパイラ
+# go-rtps — Pure Go 1.27 DDS / RTPS Protocol & IDL / ROS `.msg` Compiler
 
-`go-rtps` は、**Go 1.27** (`CGO_ENABLED=0`) で動作する Pure Go の **OMG DDSI-RTPS 2.3/2.4** プロトコル実装および **OMG IDL 4.2 / OpenDDS `#pragma` / ROS 2 `.msg`** 統一コンパイラです。
-[Klapeyron/rtps-rs](https://github.com/Klapeyron/rtps-rs) の仕様忠実な層設計をベースに、**OpenDDS との相互運用最優先** と **「セキュアを確保しながら観測性を高める」UX 設計** を組み込んでいます。
+**English** | [日本語](README.ja.md)
+
+`go-rtps` is a **Pure Go 1.27** (`CGO_ENABLED=0`) implementation of the **OMG DDSI-RTPS 2.3/2.4** wire protocol and a unified **OMG IDL 4.2 / OpenDDS `#pragma` / ROS 2 `.msg`** schema compiler.
+Inspired by the specification-faithful layered architecture of [Klapeyron/rtps-rs](https://github.com/Klapeyron/rtps-rs), `go-rtps` prioritizes **OpenDDS interoperability** and a **Secure-by-Default × High-Observability UX** with zero C/C++ or OpenSSL dependencies.
 
 ---
 
-## 主な特徴
+## Key Features
 
-1. **Go 1.27 ネイティブ API (`pkg/dds`)**:
-   - **Generic Methods**: `dp.Publish[T](...)` / `dp.Subscribe[T](...)` / `dp.Topic[T](...)` による型安全で直感的なメソッド API。
-   - **Go 標準イテレータ (`iter.Seq2`)**: `for sample, err := range reader.Samples(ctx)` で自然に購読。
-   - **Promoted Field Struct Literals (`pkg/dds/qos`)**: フラットな QoS 設定初期化と関数オプションの両立。
-   - **標準 `uuid` & `crypto/mldsa`**: 外部暗号ライブラリ・CGo なしで `GuidPrefix` 生成および FIPS 204 ポスト量子署名を実装。
-2. **OMG IDL 4.2 + OpenDDS `#pragma` + ROS 2 `.msg` 統一コンパイラ (`cmd/rtps-idl`, `pkg/idl`)**:
-   - XCDR1 (LE/BE) & XCDR2（`@appendable` `DHEADER`・4 バイトアラインメント）ゼロリフレクションコーデック生成。
-   - `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY` および ROS 2 `pkg::msg::dds_::Type_` 命名規則に対応。
-   - コンパイル時セキュリティリント（`IDL-SEC001`: unbounded 型 DoS 警告、`IDL-SEC002`: 機密フィールド `@sensitive` 漏れ警告）。
-   - `@sensitive` 指定フィールドを自動マスクする `slog.LogValuer` と `json:"-"` を自動生成。
-3. **OpenDDS 最優先の RTPS 2.3/2.4 相互運用 (`pkg/rtps/...`)**:
-   - SPDP / SEDP 自動発見、`PID_DATA_REPRESENTATION` による XCDR2/XCDR1 自動交渉。
-   - Stateful Reliable 再送 (`HEARTBEAT` / `ACKNACK` / `GAP`) と MTU 超過ペイロードの `DATA_FRAG` 自動分割・再構成。
-   - QoS 不一致時に原因と修正案を返す構造化診断イベント (`DiagnosticEvent`)。
+1. **Idiomatic Go 1.27 DDS API (`pkg/dds`)**:
+   - **Generic Methods**: Ergonomic, type-safe method calls directly on participants and endpoints (`dp.Topic[T](...)`, `dp.Publish[T](...)`, `dp.Subscribe[T](...)`).
+   - **Standard Iterators (`iter.Seq2`)**: Consume live samples naturally with `for sample, err := range reader.Samples(ctx)`.
+   - **Promoted-Field QoS Struct Literals (`pkg/dds/qos`)**: Combine flat declarative QoS literals with functional options.
+   - **Go 1.27 Stdlib `uuid` & `crypto/mldsa`**: Zero-CGo `GuidPrefix` generation and FIPS 204 post-quantum ML-DSA-65 digital signatures.
+2. **Unified OMG IDL 4.2 + OpenDDS `#pragma` + ROS 2 `.msg` Compiler (`cmd/rtps-idl`, `pkg/idl`)**:
+   - Generates zero-reflection **XCDR1** (LE/BE, 8-byte align) and **XCDR2** (4-byte align + `@appendable` `DHEADER`) codecs.
+   - Supports OpenDDS `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY` and ROS 2 DDS type naming (`pkg::msg::dds_::Type_`).
+   - Built-in compile-time security & interop linting (`IDL-SEC001` unbounded DoS warning, `IDL-SEC002` unannotated sensitive field warning, `IDL-INTEROP001` extensibility hint).
+   - Automatic `@sensitive` field redaction via generated `slog.LogValuer` and `json:"-"` tags.
+3. **OpenDDS-First RTPS 2.3/2.4 Interoperability (`pkg/rtps/...`)**:
+   - SPDP / SEDP automatic discovery with `PID_DATA_REPRESENTATION` negotiation (OpenDDS 3.20+ XCDR2 default + XCDR1 compatibility).
+   - Stateful Reliable delivery (`HEARTBEAT` / `ACKNACK` / `GAP`) with strict in-order delivery and automatic `DATA_FRAG` fragmentation/reassembly for payloads exceeding MTU.
+   - Actionable RxO QoS incompatibility diagnostics (`DiagnosticEvent` with root cause and remediation hint).
 4. **Secure-by-Default × High-Observability (`pkg/security`, `pkg/o11y`, `cmd/rtpsctl`)**:
-   - AES-256-GCM 全体メッセージ保護 (`SRTPS_PREFIX` / `SEC_BODY` / `SRTPS_POSTFIX`) + リプレイ防御 + Fail-Closed Domain/Topic ACL。
-   - `log_type="audit"` 監査ログ分離 + 機密キー自動マスキング (`o11y.SanitizingHandler`)。
-   - OTel / Prometheus 低カーディナリティメトリクス + Fail-Closed ローカル限定診断サーバ（`127.0.0.1` または `0600` Unix Domain Socket）。
+   - Whole-message AES-256-GCM protection (`SRTPS_PREFIX` / `SEC_BODY` / `SRTPS_POSTFIX`) with monotonic per-peer replay defense, Fail-Closed Domain/Topic ACLs, and X.509 + ML-DSA-65 authentication.
+   - Automatic secret redaction (`o11y.SanitizingHandler`) with `log_type="audit"` separation for security events.
+   - Low-cardinality OpenTelemetry / Prometheus metrics and a **Fail-Closed local-only diagnostic plane** (`127.0.0.1` or `0600` Unix Domain Socket).
 
 ---
 
-## クイックスタート
+## Quick Start
 
-### 1. スキーマから Go コードを生成（`.idl` または `.msg`）
+### 1. Generate Go 1.27 Code from `.idl` or `.msg`
 
 ```bash
 make build
@@ -38,7 +40,7 @@ make build
 ./bin/rtps-idl --in test/interop/opendds/Temperature.msg --ros-pkg sensor_msgs --out gen/temperature_rtps.go --pkg gen
 ```
 
-### 2. Go 1.27 Generic Methods による Pub/Sub
+### 2. Publish & Subscribe with Go 1.27 Generic Methods
 
 ```go
 dp, err := dds.NewParticipant(ctx,
@@ -56,12 +58,12 @@ for sample, err := range reader.Samples(ctx) {
     if err != nil {
         break
     }
-    // @sensitive フィールドは slog.LogValuer により自動で [REDACTED] 化される
+    // @sensitive fields are automatically redacted to "[REDACTED]" via slog.LogValuer
     slog.InfoContext(ctx, "sample received", "data", sample.Data)
 }
 ```
 
-### 3. `rtpsctl` によるセキュア診断
+### 3. Secure Diagnostics with `rtpsctl`
 
 ```bash
 ./bin/rtpsctl doctor --domain 0
@@ -72,17 +74,27 @@ for sample, err := range reader.Samples(ctx) {
 
 ---
 
-## 開発・検証コマンド
+## Development & Verification Commands
 
-| コマンド | 説明 |
+| Command | Description |
 | :--- | :--- |
-| `make test` | `-race` および `pkg/...` カバレッジ 80% 以上チェック付きテスト |
-| `make e2e` | 実バイナリ (`rtps-idl`/`rtpsctl`)・暗号化 UDPv4・OpenDDS 相互運用の E2E テスト |
-| `make e2e-report` | E2E/全テスト実行＋機密サニタイズ付き GitHub Pages 用 HTML レポート生成 (`test_reports/index.html`) |
-| `make fuzz` | `pkg/cdr`, `pkg/rtps/messages`, `pkg/idl/idl4`, `pkg/idl/rosmsg` のファジング検証 |
-| `make lint` | `golangci-lint`（v2）によるゼロ警告チェック |
-| `make build` | `bin/rtps-idl` および `bin/rtpsctl` のビルド |
-| `make interop-opendds` | OpenDDS スキーマ・XCDR2/XCDR1・ワイヤ相互運用テストの実行 |
-| `make license-check` | 全 Go ファイルの Apache-2.0 ヘッダー検証 |
-| `make release-check` | GoReleaser v2 設定検証 |
-| `make self-eval` | `REQUIREMENTS.md` 自己評価スコア算出 |
+| `make test` | Run unit & integration tests with `-race`, `goleak`, and `pkg/...` coverage >= 80% |
+| `make e2e` | Run end-to-end tests (`rtps-idl`/`rtpsctl` binaries, encrypted UDPv4, OpenDDS interop) |
+| `make e2e-report` | Run full E2E/unit suites and generate sanitized GitHub Pages HTML report (`test_reports/index.html`) |
+| `make fuzz` | Run fuzz tests on `pkg/cdr`, `pkg/rtps/messages`, `pkg/idl/idl4`, and `pkg/idl/rosmsg` |
+| `make lint` | Run `golangci-lint` (v2) with zero-issue enforcement |
+| `make vulncheck` | Run `govulncheck` vulnerability scan |
+| `make build` | Build Pure Go binaries `bin/rtps-idl` and `bin/rtpsctl` |
+| `make interop-opendds` | Run OpenDDS schema & XCDR2/XCDR1 interoperability suite |
+| `make license-check` | Verify Apache-2.0 & Author headers across all Go files |
+| `make self-eval` | Evaluate and update compliance score in `REQUIREMENTS.md` |
+
+---
+
+## Documentation
+
+- **Architecture & Technical Specifications**: [docs/architecture.md](docs/architecture.md) ([日本語](docs/architecture.ja.md))
+- **Architecture Decision Records (ADRs)**: [docs/adr/](docs/adr/) ([日本語](docs/adr/ja/))
+- **Requirements Checklist**: [REQUIREMENTS.en.md](REQUIREMENTS.en.md) ([日本語](REQUIREMENTS.md))
+- **Security Policy**: [SECURITY.md](SECURITY.md)
+- **Live E2E Verification Report (GitHub Pages)**: `https://sh0jitmy.github.io/go-rtps/`

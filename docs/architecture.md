@@ -18,11 +18,13 @@ Author: [YOUR_NAME]
 
 # `go-rtps` System Architecture & Technical Specifications
 
-本書は、Go 1.27 ターゲットの Pure Go DDS / RTPS プロトコル実装および OMG IDL 4.2 / ROS 2 `.msg` コンパイラ（`go-rtps`）のシステムアーキテクチャを詳述します。
+**English** | [日本語](architecture.ja.md)
+
+This document describes the system architecture, package boundaries, protocol layers, and security/observability design of `go-rtps` — a Pure Go 1.27 OMG DDSI-RTPS 2.3/2.4 library and unified OMG IDL 4.2 / ROS 2 `.msg` compiler.
 
 ---
 
-## 1. 全体アーキテクチャ（案 B：Pure Library & CLI）
+## 1. Overall Architecture (Pure Library & CLI)
 
 ```mermaid
 flowchart TD
@@ -63,39 +65,39 @@ flowchart TD
 
 ---
 
-## 2. コアサブシステム設計
+## 2. Core Subsystems
 
-### 2.1 XCDR1 & XCDR2 コーデック (`pkg/cdr`)
-- **OpenDDS 3.20+ 優先相互運用**: XCDR1（最大 8 バイトアラインメント）および XCDR2（最大 4 バイトアラインメント、`@appendable` 向け 4 バイト `DHEADER`）を双方サポート。
-- **防御的境界チェック (`cdr.Limits`)**: 文字列長・シーケンス長・ネスト深度・総ペイロード長をメモリ確保前に厳格検証し、OOM / DoS 攻撃を防止。
-- **キーハッシュ**: OMG RTPS §9.6.3.8 準拠の `ComputeKeyHash`（16 バイト以下はゼロパディング、超過時は MD5）。
+### 2.1 XCDR1 & XCDR2 Codec (`pkg/cdr`)
+- **OpenDDS 3.20+ First Interoperability**: Supports both XCDR1 (max 8-byte alignment) and XCDR2 (max 4-byte alignment + 4-byte `DHEADER` for `@appendable` structs).
+- **Defensive Bounds Checking (`cdr.Limits`)**: Validates string lengths, sequence lengths, nesting depth, and total payload size prior to memory allocation to prevent OOM and amplification attacks.
+- **RTPS Key Hashing**: Implements OMG RTPS §9.6.3.8 `ComputeKeyHash` (zero-padded for keys <= 16 bytes, MD5 for longer keys).
 
-### 2.2 統一 IDL 4.2 + ROS 2 `.msg` コンパイラ (`pkg/idl`, `cmd/rtps-idl`)
-- **マルチフロントエンド**: OMG IDL 4.2 + OpenDDS `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY` (`pkg/idl/idl4`) と ROS 2 `.msg` (`pkg/idl/rosmsg`) を共通 IR (`pkg/idl/ast`) へ正規化。
-- **ROS 2 型名互換**: `.msg` 定義を既定で `pkg::msg::dds_::Type_` へマッピング。
-- **セキュリティ＆互換リント (`pkg/idl/sem`)**:
-  - `IDL-SEC001`: 上限なし `string` / `sequence` による DoS リスク警告
-  - `IDL-SEC002`: `token`/`password`/`secret` 等を含むフィールドの `@sensitive` 漏れ警告
-  - `IDL-INTEROP001`: OpenDDS XCDR2 向け `@final`/`@appendable`/`@mutable` 明示推奨
-- **Go 1.27 コード生成 (`pkg/idl/codegen`)**: ゼロリフレクション `MarshalCDR`/`UnmarshalCDR`、`KeyHash()`、および `@sensitive` フィールドを自動マスクする `slog.LogValuer` を生成。
+### 2.2 Unified OMG IDL 4.2 + ROS 2 `.msg` Compiler (`pkg/idl`, `cmd/rtps-idl`)
+- **Dual Frontends, Single IR**: Normalizes OMG IDL 4.2 (including OpenDDS `#pragma DCPS_DATA_TYPE` / `DCPS_DATA_KEY`) via `pkg/idl/idl4` and ROS 2 `.msg` via `pkg/idl/rosmsg` into a shared `pkg/idl/ast` IR.
+- **ROS 2 DDS Type Naming**: Maps `.msg` schemas to `pkg::msg::dds_::Type_` by default for seamless ROS 2 / OpenDDS compatibility.
+- **Security & Interop Linter (`pkg/idl/sem`)**:
+  - `IDL-SEC001`: Warns on unbounded `string` or `sequence<T>` DoS surfaces.
+  - `IDL-SEC002`: Warns when fields with sensitive names (`token`, `password`, `secret`, etc.) omit `@sensitive`.
+  - `IDL-INTEROP001`: Advises explicit `@final`/`@appendable`/`@mutable` on `@topic` structs for deterministic OpenDDS XCDR2 interop.
+- **Go 1.27 Code Generation (`pkg/idl/codegen`)**: Emits zero-reflection `MarshalCDR`/`UnmarshalCDR`, `KeyHash()`, and `@sensitive`-redacting `slog.LogValuer` implementations.
 
-### 2.3 RTPS 2.3/2.4 ワイヤ層・Behavior・Discovery (`pkg/rtps/...`)
-- [Klapeyron/rtps-rs](https://github.com/Klapeyron/rtps-rs) の仕様準拠構造（`structure` / `messages` / `behavior` / `discovery`）を継承しつつ、以下を完全実装：
-  - 全 13 種標準サブメッセージ + DDS-Security 5 種 (`SEC_*`, `SRTPS_*`) と `Receiver` 状態機械
-  - `StatefulWriter`/`StatefulReader` による Reliable `HEARTBEAT` / `ACKNACK` / `GAP` 再送、および MTU 超過時の `DATA_FRAG` 分割再構成
-  - SPDP / SEDP 自動発見、`PID_DATA_REPRESENTATION` 交渉、および原因・修正ヒント付き RxO QoS 不一致診断
+### 2.3 RTPS 2.3/2.4 Wire, Behavior, Transport & Discovery (`pkg/rtps/...`)
+- Inherits the clean specification-aligned module layout of [Klapeyron/rtps-rs](https://github.com/Klapeyron/rtps-rs) (`structure` / `messages` / `behavior` / `discovery`) while completing the full runtime stack:
+  - All 13 standard RTPS submessages + 5 DDS-Security submessages (`SEC_*`, `SRTPS_*`) and the RTPS §8.3.4 `Receiver` state machine.
+  - `StatefulWriter` / `StatefulReader` with Reliable `HEARTBEAT`/`ACKNACK`/`GAP` retransmission, strict in-order delivery buffering, and automatic `DATA_FRAG` fragmentation/reassembly.
+  - SPDP/SEDP automatic discovery, OpenDDS `PID_DATA_REPRESENTATION` negotiation, and explainable RxO QoS mismatch diagnostics.
 
-### 2.4 セキュア × 高観測性アーキテクチャ (`pkg/security`, `pkg/o11y`)
-- **DDS-Security (`pkg/security`)**: AES-256-GCM による全体メッセージ保護（`SRTPS_PREFIX` / `SEC_BODY` / `SRTPS_POSTFIX`）、送信元 `GuidPrefix` ごとの単調増加リプレイ防御、Fail-Closed Domain/Topic ACL、X.509 相互認証、および Go 1.27 標準 `crypto/mldsa` (FIPS 204 ML-DSA-65) 署名。
-- **セキュア観測性 (`pkg/o11y`)**:
-  - `SanitizingHandler`: 機密属性自動マスク + OTel `trace_id`/`span_id` 注入 + `log_type="audit"` 監査ログ分離
-  - OTel / Prometheus 低カーディナリティメトリクス（p95/p99 遅延ヒストグラム、再送、パケット破棄、セキュリティイベント、QoS 不一致）
-  - **Fail-Closed ローカル限定診断サーバ**: `/metrics`, `/diag/snapshot`, `/debug/pprof`（Go 1.27 `goroutineleak` 含む）は `127.0.0.1`/`::1` または `0600` Unix Domain Socket に限定。
+### 2.4 Secure-by-Default × High-Observability (`pkg/security`, `pkg/o11y`)
+- **DDS-Security (`pkg/security`)**: Whole-RTPS-message AES-256-GCM encryption (`SRTPS_PREFIX`/`SEC_BODY`/`SRTPS_POSTFIX`), per-peer monotonic replay defense, Fail-Closed Domain/Topic ACLs, X.509 peer certificate verification, and Go 1.27 FIPS 204 `crypto/mldsa` (ML-DSA-65) signing.
+- **Secure Observability (`pkg/o11y`)**:
+  - `SanitizingHandler`: Automatic redaction of sensitive log keys + OTel `trace_id`/`span_id` correlation + `log_type="audit"` log separation.
+  - Low-cardinality OTel/Prometheus metrics (p95/p99 latency histograms, retransmissions, dropped packets, security outcomes, QoS mismatches).
+  - **Fail-Closed Local Diagnostic Plane**: `/metrics`, `/diag/snapshot`, and `/debug/pprof` (including Go 1.27 `goroutineleak`) strictly require `127.0.0.1`/`::1` or a `0600` Unix Domain Socket.
 
 ---
 
-## 3. ADR 一覧
-- [ADR-0001: Pure Library & CLI 構成（案 B）と Go 1.27 採用](adr/0001-go-rtps-plan-b-go127.md)
-- [ADR-0002: OMG IDL 4.2 + OpenDDS Pragma + ROS 2 `.msg` の統一 IR コンパイラ](adr/0002-unified-idl-rosmsg-compiler.md)
-- [ADR-0003: OpenDDS 最優先の相互運用方針（XCDR2/XCDR1 両対応）](adr/0003-opendds-interop-xcdr2.md)
-- [ADR-0004: Secure-by-Default × High-Observability UX アーキテクチャ](adr/0004-secure-observable-ux.md)
+## 3. Architecture Decision Records (ADRs)
+- [ADR-0001: Pure Library & CLI Layout (Plan B) and Go 1.27 Adoption](adr/0001-go-rtps-plan-b-go127.md)
+- [ADR-0002: Unified OMG IDL 4.2 + OpenDDS Pragma + ROS 2 `.msg` IR Compiler](adr/0002-unified-idl-rosmsg-compiler.md)
+- [ADR-0003: OpenDDS-First Interoperability (XCDR2/XCDR1 & PID_DATA_REPRESENTATION)](adr/0003-opendds-interop-xcdr2.md)
+- [ADR-0004: Secure-by-Default × High-Observability UX Architecture](adr/0004-secure-observable-ux.md)

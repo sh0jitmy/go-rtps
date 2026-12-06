@@ -1,19 +1,21 @@
-# ADR-0001: Pure Library & CLI 構成（案 B）と Go 1.27 採用
+# ADR-0001: Pure Library & CLI Layout (Plan B) and Go 1.27 Adoption
 
-- **ステータス**: Accepted
-- **日付**: 2026-11-29
+**English** | [日本語](ja/0001-go-rtps-plan-b-go127.md)
 
-## 背景 (Context)
-`go-rtps` は Go 1.27 で OMG DDSI-RTPS 2.3/2.4 プロトコルおよび IDL/ROS `.msg` コンパイラを提供することを目的に新規構築された。初期テンプレート由来の Web UI (Gin/HTMX)・SQLite/ent・OpenAPI CRUD 資産は、DDS/RTPS ライブラリ利用者にとって不要な依存膨張となる。
+- **Status**: Accepted
+- **Date**: 2026-11-29
 
-## 選択肢 (Alternatives)
-1. **案 A**: HTMX ダッシュボード・OTel・CI を残し RTPS Inspector UI として統合
-2. **案 B**: Web/DB ボイラープレートを撤去し、Pure Go ライブラリ (`pkg/...`) + CLI (`cmd/rtps-idl`, `cmd/rtpsctl`) の最小依存構成にする
-3. **案 C**: テンプレートを並列維持する
+## Context
+`go-rtps` provides a Pure Go OMG DDSI-RTPS 2.3/2.4 protocol stack and unified IDL/ROS `.msg` compiler. Template-originated Web UI (Gin/HTMX), SQLite/ent ORM, and OpenAPI CRUD boilerplate introduce unnecessary dependency bloat for DDS/RTPS library consumers.
 
-## 決定 (Decision)
-**案 B** を採用し、Go バージョンを `go 1.27.4`、モジュールパスを `github.com/shjtmy/go-rtps` とする。Go 1.27 の **Generic Methods**（`dp.Publish[T]`, `dp.Subscribe[T]`）、**Promoted Field Struct Literals**（`pkg/dds/qos`）、標準 **`uuid`**（`GuidPrefix` 生成）、**`crypto/mldsa`**（ポスト量子署名）を全面的に活用する。
+## Alternatives Considered
+1. **Plan A**: Retain HTMX dashboard and observability stack as an embedded RTPS Inspector UI.
+2. **Plan B**: Remove Web/DB boilerplate and provide a slim, minimal-dependency Pure Go library (`pkg/...`) + CLI (`cmd/rtps-idl`, `cmd/rtpsctl`).
+3. **Plan C**: Keep template web services alongside `pkg/`.
 
-## 結果・影響 (Consequences)
-- `CGO_ENABLED=0` の純粋な Go ライブラリ・単一バイナリ CLI として配布可能。
-- `gin` / `ent` / `pgx` / `sqlite` 等の不要依存を排除し、ビルド速度とサプライチェーン安全性を向上。
+## Decision
+Adopt **Plan B**, targeting **`go 1.27.4`** under module `github.com/shjtmy/go-rtps`. Leverage Go 1.27 language and stdlib features directly: **Generic Methods** (`dp.Publish[T]`, `dp.Subscribe[T]`), **Promoted-Field Struct Literals** (`pkg/dds/qos`), standard **`uuid`** (`GuidPrefix`), and **`crypto/mldsa`** (post-quantum signing).
+
+## Consequences
+- Ships as a zero-CGo (`CGO_ENABLED=0`) Go library and standalone cross-compiled CLI binaries (`rtps-idl`, `rtpsctl`).
+- Eliminates `gin`, `ent`, `pgx`, and `sqlite` dependencies, improving build speed and supply-chain security.
