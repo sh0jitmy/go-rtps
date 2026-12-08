@@ -90,3 +90,11 @@ for sample, err := range reader.Samples(ctx) {
 | `make license-check` | 全 Go ファイルの Apache-2.0 ヘッダー検証 |
 | `make release-check` | GoReleaser v2 設定検証 |
 | `make self-eval` | `REQUIREMENTS.md` 自己評価スコア算出 |
+
+---
+
+## ドキュメント
+
+- **HTMX RTPS モニター 利用者マニュアル (`rtpsctl ui`)**: [docs/htmx-monitor-manual.ja.md](docs/htmx-monitor-manual.ja.md) ([English](docs/htmx-monitor-manual.md))
+- **アーキテクチャ設計書**: [docs/architecture.ja.md](docs/architecture.ja.md) ([English](docs/architecture.md))
+- **ADR（意思決定記録）**: [docs/adr/ja/](docs/adr/ja/) ([English](docs/adr/))

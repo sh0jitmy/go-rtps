@@ -96,6 +96,7 @@ for sample, err := range reader.Samples(ctx) {
 ## Documentation
 
 - **Architecture & Technical Specifications**: [docs/architecture.md](docs/architecture.md) ([日本語](docs/architecture.ja.md))
+- **HTMX RTPS Monitor User Manual (`rtpsctl ui`)**: [docs/htmx-monitor-manual.md](docs/htmx-monitor-manual.md) ([日本語](docs/htmx-monitor-manual.ja.md))
 - **Architecture Decision Records (ADRs)**: [docs/adr/](docs/adr/) ([日本語](docs/adr/ja/))
 - **Requirements Checklist**: [REQUIREMENTS.en.md](REQUIREMENTS.en.md) ([日本語](REQUIREMENTS.md))
 - **Security Policy**: [SECURITY.md](SECURITY.md)
