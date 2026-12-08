@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.Title}} — go-rtps Monitor</title>
+  <link rel="stylesheet" href="/static/css/monitor.css">
+  <script src="/static/js/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">go-rtps Secure Monitor</div>
+    <div class="meta">
+      <span class="badge badge-sec">Read-Only &bull; Loopback Only</span>
+      <span class="badge badge-info">{{.ModeLabel}}</span>
+      <a class="btn" href="/ui/export/snapshot.html" download="rtps-monitor-snapshot.html">Export Snapshot (HTML)</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="kpi-panel" hx-get="/ui/partials/kpi" hx-trigger="load, every 2s" hx-swap="innerHTML">
+      <div class="empty">Loading RTPS metrics...</div>
+    </section>
+
+    <div class="two-col">
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Topology &amp; Endpoint Matching</h2>
+          <span class="badge badge-info">Auto-refresh 3s</span>
+        </div>
+        <div id="topology-panel" hx-get="/ui/partials/topology" hx-trigger="load, every 3s" hx-swap="innerHTML">
+          <div class="empty">Loading topology...</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Security &amp; Target Health</h2>
+          <span class="badge badge-sec">Zero-Payload View</span>
+        </div>
+        <div id="security-panel" hx-get="/ui/partials/security" hx-trigger="load, every 5s" hx-swap="innerHTML">
+          <div class="empty">Loading security status...</div>
+        </div>
+      </section>
+    </div>
+
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Live Error &amp; Diagnostic Stream</h2>
+        <form id="diag-filter" class="filter-bar"
+              hx-get="/ui/partials/diagnostics"
+              hx-target="#diagnostics-panel"
+              hx-trigger="change, keyup changed delay:250ms from:input">
+          <select name="code" aria-label="Filter by diagnostic code">
+            <option value="">All Events</option>
+            <option value="DDS_INCOMPATIBLE_QOS">QoS Mismatch</option>
+            <option value="DDS_SECURITY_ACCESS_DENIED">ACL Denied</option>
+            <option value="DDS_SECURITY_CRYPTO_INVALID">Crypto Invalid</option>
+            <option value="DDS_SECURITY_REPLAY_DETECTED">Replay Detected</option>
+            <option value="DDS_WIRE_MALFORMED_PACKET">Malformed Packet</option>
+            <option value="DDS_ENDPOINT_MATCHED">Endpoint Matched</option>
+            <option value="DDS_PEER_DISCOVERED">Peer Discovered</option>
+          </select>
+          <input type="search" name="q" placeholder="Filter topic, peer, or reason..." aria-label="Search diagnostics">
+        </form>
+      </div>
+      <div id="diagnostics-panel"
+           hx-get="/ui/partials/diagnostics"
+           hx-include="#diag-filter"
+           hx-trigger="load, every 2s"
+           hx-swap="innerHTML">
+        <div class="empty">Loading diagnostics...</div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

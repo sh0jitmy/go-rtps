@@ -399,4 +399,16 @@ func TestE2E_RTPSCtlCLIInspectDoctorAndQoSMismatch(t *testing.T) {
 	badOut, badErr := badInsp.CombinedOutput()
 	require.Error(t, badErr)
 	assert.Contains(t, string(badOut), "refusing to inspect non-loopback")
+
+	// 4. Verify `rtpsctl ui --socket ... --export ...` produces a standalone offline HTML snapshot!
+	snapHTML := filepath.Join(t.TempDir(), "rtps-snapshot.html")
+	expCmd := exec.Command(rtpsctl, "ui", "--socket", sockPath, "--export", snapHTML) // #nosec G204
+	expOut, err := expCmd.CombinedOutput()
+	require.NoError(t, err, string(expOut))
+	assert.Contains(t, string(expOut), "exported static HTML snapshot")
+	rawHTML, err := os.ReadFile(snapHTML) // #nosec G304 -- temp file in t.TempDir().
+	require.NoError(t, err)
+	assert.Contains(t, string(rawHTML), "e2e-uds-node")
+	assert.Contains(t, string(rawHTML), "DDS_INCOMPATIBLE_QOS")
+	assert.NotContains(t, string(rawHTML), "e2e-sensitive-sample")
 }
