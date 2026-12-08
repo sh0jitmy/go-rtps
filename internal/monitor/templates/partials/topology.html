@@ -1,0 +1,52 @@
+{{if .Peers}}
+<table>
+  <thead>
+    <tr>
+      <th>Peer GUID</th>
+      <th>Vendor</th>
+      <th>Subject</th>
+      <th>Last Seen</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Peers}}
+    <tr>
+      <td><code>{{.GUID}}</code></td>
+      <td><span class="badge badge-info">{{.VendorName}}</span></td>
+      <td>{{if .Subject}}{{.Subject}}{{else}}<span class="muted">-</span>{{end}}</td>
+      <td>{{.LastSeen}}</td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty">No remote RTPS peers discovered yet.</div>
+{{end}}
+
+{{if .Endpoints}}
+<h3 class="section-title" style="margin-top:16px;margin-bottom:8px;font-size:0.9rem;">Local Endpoints</h3>
+<table>
+  <thead>
+    <tr>
+      <th>Node</th>
+      <th>Role</th>
+      <th>Topic</th>
+      <th>Type</th>
+      <th>Reliability</th>
+      <th>Matched</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Endpoints}}
+    <tr>
+      <td>{{.NodeName}}</td>
+      <td><span class="badge badge-info">{{.Role}}</span></td>
+      <td><code>{{.Topic}}</code></td>
+      <td><code>{{.TypeName}}</code></td>
+      <td>{{.Reliability}}</td>
+      <td><span class="badge {{if gt .MatchedCount 0}}badge-ok{{else}}badge-warn{{end}}">{{.MatchedCount}}</span></td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}

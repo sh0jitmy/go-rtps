@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.Title}} — Offline Snapshot ({{.GeneratedAt}})</title>
+  <style>{{.InlineCSS}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">go-rtps Secure Monitor — Offline Snapshot</div>
+    <div class="meta">
+      <span class="badge badge-sec">Zero-Payload &bull; Redacted</span>
+      <span>Generated: {{.GeneratedAt}}</span>
+    </div>
+  </header>
+  <main class="container">
+    <section>
+      {{template "kpi.html" .State}}
+    </section>
+    <div class="two-col">
+      <section class="section">
+        <h2 class="section-title" style="margin-bottom:10px;">Topology &amp; Endpoints</h2>
+        {{template "topology.html" .State}}
+      </section>
+      <section class="section">
+        <h2 class="section-title" style="margin-bottom:10px;">Security &amp; Target Health</h2>
+        {{template "security.html" .State}}
+      </section>
+    </div>
+    <section class="section">
+      <h2 class="section-title" style="margin-bottom:10px;">Diagnostics &amp; Errors</h2>
+      {{template "diagnostics.html" .State}}
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Monitored Nodes</div>
+    <div class="kpi-value ok">{{.HealthyTargets}} / {{.TotalTargets}}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Discovered Peers</div>
+    <div class="kpi-value">{{.PeerCount}}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Samples Pub / Sub</div>
+    <div class="kpi-value">{{.Metrics.SamplesPublished}} / {{.Metrics.SamplesReceived}}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Retransmits</div>
+    <div class="kpi-value {{if gt .Metrics.Retransmits 0}}warn{{end}}">{{.Metrics.Retransmits}}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">QoS Mismatches</div>
+    <div class="kpi-value {{if gt .Metrics.QoSMismatches 0}}warn{{end}}">{{.Metrics.QoSMismatches}}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Security Denies / Drops</div>
+    <div class="kpi-value {{if or (gt .Metrics.SecurityDenies 0) (gt .Metrics.PacketsDropped 0)}}err{{end}}">{{.Metrics.SecurityDenies}} / {{.Metrics.PacketsDropped}}</div>
+  </div>
+</div>

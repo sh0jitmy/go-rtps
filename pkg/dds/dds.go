@@ -178,6 +178,16 @@ type localReaderEntry struct {
 	reader   *behavior.Reader
 }
 
+// MetricsSummary holds safe, low-cardinality runtime counters exposed on /diag/snapshot.
+type MetricsSummary struct {
+	SamplesPublished uint64 `json:"samples_published"`
+	SamplesReceived  uint64 `json:"samples_received"`
+	Retransmits      uint64 `json:"retransmits"`
+	PacketsDropped   uint64 `json:"packets_dropped"`
+	SecurityDenies   uint64 `json:"security_denies"`
+	QoSMismatches    uint64 `json:"qos_mismatches"`
+}
+
 // DiagnosticSnapshot is served by the Fail-Closed local diagnostic plane (/diag/snapshot).
 // It intentionally excludes user payload data to prevent accidental sensitive data leakage.
 type DiagnosticSnapshot struct {
@@ -186,6 +196,7 @@ type DiagnosticSnapshot struct {
 	GUID              string            `json:"guid"`
 	LocalLocator      string            `json:"local_locator"`
 	SecurityEnabled   bool              `json:"security_enabled"`
+	Metrics           MetricsSummary    `json:"metrics"`
 	DiscoveredPeers   []PeerSummary     `json:"discovered_peers"`
 	LocalWriters      []EndpointSummary `json:"local_writers"`
 	LocalReaders      []EndpointSummary `json:"local_readers"`
@@ -225,6 +236,14 @@ type DomainParticipant struct {
 
 	entityCounter atomic.Uint32
 	closed        atomic.Bool
+
+	// Lock-free diagnostic summary counters
+	samplesPublished atomic.Uint64
+	samplesReceived  atomic.Uint64
+	retransmits      atomic.Uint64
+	packetsDropped   atomic.Uint64
+	securityDenies   atomic.Uint64
+	qosMismatches    atomic.Uint64
 
 	// Builtin SPDP & SEDP endpoints
 	spdpWriter    *behavior.Writer
@@ -451,6 +470,14 @@ func (dp *DomainParticipant) Snapshot() DiagnosticSnapshot {
 		GUID:            dp.guid.String(),
 		LocalLocator:    dp.transport.LocalLocator().String(),
 		SecurityEnabled: dp.cfg.security != nil && (dp.cfg.security.Crypto != nil || dp.cfg.security.AccessController != nil),
+		Metrics: MetricsSummary{
+			SamplesPublished: dp.samplesPublished.Load(),
+			SamplesReceived:  dp.samplesReceived.Load(),
+			Retransmits:      dp.retransmits.Load(),
+			PacketsDropped:   dp.packetsDropped.Load(),
+			SecurityDenies:   dp.securityDenies.Load(),
+			QoSMismatches:    dp.qosMismatches.Load(),
+		},
 	}
 	for _, p := range dp.peers {
 		snap.DiscoveredPeers = append(snap.DiscoveredPeers, PeerSummary{
@@ -525,6 +552,7 @@ func (p *Publisher) CreateWriter[T cdr.TopicType](topic *Topic[T], opts ...qos.O
 
 	w := behavior.NewWriter(guid, pol.ReliabilityKind == structure.ReliabilityReliable, pol.Depth, p.dp.sendMessage)
 	w.OnRetransmit = func(kind string) {
+		p.dp.retransmits.Add(1)
 		p.dp.metrics.RecordRetransmit(p.dp.ctx, kind)
 	}
 
@@ -683,6 +711,7 @@ func (w *DataWriter[T]) writeWithKind(ctx context.Context, kind structure.Change
 	if _, err := w.entry.writer.Write(ctx, kind, payload, keyHash, tp); err != nil {
 		return err
 	}
+	w.dp.samplesPublished.Add(1)
 	w.dp.metrics.RecordSample(ctx, "publish", reliabilityLabel(w.entry.endpoint.QoS.ReliabilityKind), time.Since(start))
 	return nil
 }
@@ -770,6 +799,7 @@ func (r *DataReader[T]) deliver(ch *structure.CacheChange) {
 		v := newTopicInstance[T]()
 		rep, err := cdr.DecodePayload(ch.Payload, v)
 		if err != nil {
+			r.dp.packetsDropped.Add(1)
 			r.dp.metrics.RecordDrop(r.dp.ctx, "cdr_decode_error")
 			r.dp.emitDiagnostic(DiagnosticEvent{
 				Code:        DiagMalformedPacket,
@@ -789,6 +819,7 @@ func (r *DataReader[T]) deliver(ch *structure.CacheChange) {
 	if !sample.Info.SourceTime.IsZero() && now.After(sample.Info.SourceTime) {
 		latency = now.Sub(sample.Info.SourceTime)
 	}
+	r.dp.samplesReceived.Add(1)
 	r.dp.metrics.RecordSample(r.dp.ctx, "subscribe", reliabilityLabel(r.entry.endpoint.QoS.ReliabilityKind), latency)
 
 	select {
@@ -907,6 +938,8 @@ func (dp *DomainParticipant) handleRawPacket(raw []byte, from structure.Locator)
 				reason = "replay_detected"
 				code = DiagReplayDetected
 			}
+			dp.securityDenies.Add(1)
+			dp.packetsDropped.Add(1)
 			dp.metrics.RecordSecurity(dp.ctx, "deny", reason)
 			dp.metrics.RecordDrop(dp.ctx, reason)
 			o11y.Audit(dp.ctx, dp.logger, "rtps_security_packet_rejected",
@@ -926,6 +959,7 @@ func (dp *DomainParticipant) handleRawPacket(raw []byte, from structure.Locator)
 
 	decoded, err := messages.UnmarshalMessage(wire)
 	if err != nil {
+		dp.packetsDropped.Add(1)
 		dp.metrics.RecordDrop(dp.ctx, "malformed_packet")
 		o11y.Audit(dp.ctx, dp.logger, "rtps_malformed_packet_dropped",
 			slog.String("from", from.String()),
@@ -1129,6 +1163,7 @@ func (dp *DomainParticipant) tryMatchWriterWithRemoteReader(lw *localWriterEntry
 	}
 	mr := discovery.CheckCompatibility(lw.endpoint, rr)
 	if !mr.Compatible {
+		dp.qosMismatches.Add(1)
 		dp.metrics.RecordQoSIncompatible(dp.ctx, mr.PolicyName)
 		dp.emitDiagnostic(DiagnosticEvent{
 			Code:        DiagIncompatibleQoS,
@@ -1161,6 +1196,7 @@ func (dp *DomainParticipant) tryMatchReaderWithRemoteWriter(lr *localReaderEntry
 	}
 	mr := discovery.CheckCompatibility(rw, lr.endpoint)
 	if !mr.Compatible {
+		dp.qosMismatches.Add(1)
 		dp.metrics.RecordQoSIncompatible(dp.ctx, mr.PolicyName)
 		dp.emitDiagnostic(DiagnosticEvent{
 			Code:        DiagIncompatibleQoS,
@@ -1186,6 +1222,7 @@ func (dp *DomainParticipant) authorize(topic string, act security.Action) error 
 		return nil
 	}
 	if err := dp.cfg.security.AccessController.Authorize(dp.subject, dp.cfg.domainID, topic, act); err != nil {
+		dp.securityDenies.Add(1)
 		dp.metrics.RecordSecurity(dp.ctx, "deny", "acl_"+string(act))
 		o11y.Audit(dp.ctx, dp.logger, "dds_acl_denied",
 			slog.String("subject", dp.subject),

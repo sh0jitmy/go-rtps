@@ -30,10 +30,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/shjtmy/go-rtps/internal/monitor"
 	"github.com/shjtmy/go-rtps/internal/version"
 	"github.com/shjtmy/go-rtps/pkg/dds"
 	"github.com/shjtmy/go-rtps/pkg/idl"
@@ -64,6 +67,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runInspect(args[1:], stdout, stderr)
 	case "discover":
 		return runDiscover(args[1:], stdout, stderr)
+	case "ui":
+		return runUI(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		printUsage(stdout)
 		return 0
@@ -82,6 +87,7 @@ Subcommands:
   doctor          Check NIC, multicast, OpenDDS RTPS ports, and security readiness
   inspect         Inspect a running go-rtps node via local UDS or 127.0.0.1 diagnostic plane
   discover        Discover RTPS participants and endpoints on a domain
+  ui              Launch Read-Only HTMX RTPS monitor on 127.0.0.1 (attach and/or passive OpenDDS discovery)
   version         Print build version metadata`)
 }
 
@@ -279,5 +285,104 @@ func runDiscover(args []string, stdout, stderr io.Writer) int {
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(snap)
+	return 0
+}
+
+func runUI(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("rtpsctl ui", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	listen := fs.String("listen", "127.0.0.1:8088", "loopback listen address for HTMX monitor UI")
+	addrs := fs.String("addr", "", "comma-separated loopback diagnostic targets (e.g. 127.0.0.1:9464)")
+	sockets := fs.String("socket", "", "comma-separated local 0600 UDS paths")
+	passive := fs.Bool("passive", false, "enable passive SPDP/SEDP discovery observer (sees OpenDDS/ROS 2 nodes)")
+	domain := fs.Uint("domain", 0, "DDS domain ID for passive observer")
+	peersFlag := fs.String("peers", "", "comma-separated unicast initial peers for passive observer (host:port)")
+	exportPath := fs.String("export", "", "write one-shot offline HTML snapshot (SSG) to path and exit")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	var sources []monitor.Source
+	var closers []func() error
+	defer func() {
+		for _, fn := range closers {
+			_ = fn()
+		}
+	}()
+
+	if *addrs != "" {
+		for _, item := range strings.Split(*addrs, ",") {
+			if t := strings.TrimSpace(item); t != "" {
+				src, err := monitor.NewRemoteDiagSource(t, "")
+				if err != nil {
+					_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+					return 1
+				}
+				sources = append(sources, src)
+			}
+		}
+	}
+	if *sockets != "" {
+		for _, item := range strings.Split(*sockets, ",") {
+			if t := strings.TrimSpace(item); t != "" {
+				src, err := monitor.NewRemoteDiagSource("", t)
+				if err != nil {
+					_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+					return 1
+				}
+				sources = append(sources, src)
+			}
+		}
+	}
+
+	if *passive || len(sources) == 0 {
+		var initPeers []structure.Locator
+		if *peersFlag != "" {
+			for _, item := range strings.Split(*peersFlag, ",") {
+				ua, err := net.ResolveUDPAddr("udp4", strings.TrimSpace(item))
+				if err != nil {
+					_, _ = fmt.Fprintf(stderr, "invalid peer %q: %v\n", item, err)
+					return 2
+				}
+				initPeers = append(initPeers, structure.LocatorUDPv4(ua.IP, uint32(ua.Port))) // #nosec G115 -- valid UDP port.
+			}
+		}
+		pSrc, closeFn, err := monitor.StartPassiveObserver(ctx, uint32(*domain), initPeers) // #nosec G115 -- domain ID.
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error starting passive observer: %v\n", err)
+			return 1
+		}
+		sources = append(sources, pSrc)
+		closers = append(closers, closeFn)
+	}
+
+	if *exportPath != "" {
+		state := monitor.Collect(ctx, sources, nil)
+		if err := monitor.ExportStaticSite(*exportPath, "go-rtps Monitor Snapshot", state); err != nil {
+			_, _ = fmt.Fprintf(stderr, "error exporting snapshot: %v\n", err)
+			return 1
+		}
+		_, _ = fmt.Fprintf(stdout, "exported static HTML snapshot to %s\n", *exportPath)
+		return 0
+	}
+
+	srv, err := monitor.Start(monitor.Config{
+		ListenAddr: *listen,
+		Title:      "go-rtps Monitor",
+		Sources:    sources,
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error starting HTMX monitor: %v\n", err)
+		return 1
+	}
+
+	_, _ = fmt.Fprintf(stdout, "go-rtps HTMX Monitor listening on http://%s (Read-Only, Loopback Only)\n", srv.Addr())
+	<-ctx.Done()
+	shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = srv.Close(shutCtx)
 	return 0
 }

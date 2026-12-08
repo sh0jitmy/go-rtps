@@ -1,0 +1,40 @@
+{{if .Targets}}
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Security</th>
+      <th>Domain</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Targets}}
+    <tr>
+      <td>
+        <div>{{.Label}}</div>
+        {{if .LocalLocator}}<code>{{.LocalLocator}}</code>{{end}}
+      </td>
+      <td>
+        {{if .Healthy}}
+          <span class="badge badge-ok">OK</span>
+        {{else}}
+          <span class="badge badge-err">UNREACHABLE</span>
+          {{if .MaskedError}}<span class="hint">{{.MaskedError}}</span>{{end}}
+        {{end}}
+      </td>
+      <td>
+        {{if .SecurityEnabled}}
+          <span class="badge badge-sec">Protected</span>
+        {{else}}
+          <span class="badge badge-warn">Plaintext</span>
+        {{end}}
+      </td>
+      <td>{{.DomainID}}</td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty">No monitor targets configured.</div>
+{{end}}

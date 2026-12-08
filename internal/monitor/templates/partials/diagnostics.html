@@ -1,0 +1,30 @@
+{{if .Diagnostics}}
+<table>
+  <thead>
+    <tr>
+      <th>Time (UTC)</th>
+      <th>Code</th>
+      <th>Node / Topic</th>
+      <th>Detail &amp; Remediation</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Diagnostics}}
+    <tr>
+      <td><code>{{.TimeStr}}</code></td>
+      <td><span class="badge {{.BadgeClass}}">{{.Code}}</span></td>
+      <td>
+        <div>{{.NodeName}}</div>
+        {{if .Topic}}<code>{{.Topic}}</code>{{end}}
+      </td>
+      <td>
+        <div>{{.Explanation}}</div>
+        {{if .Remediation}}<span class="hint">Hint: {{.Remediation}}</span>{{end}}
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{else}}
+<div class="empty">No diagnostic events match the current filter.</div>
+{{end}}

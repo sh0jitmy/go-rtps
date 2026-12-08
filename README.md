@@ -70,6 +70,8 @@ for sample, err := range reader.Samples(ctx) {
 ./bin/rtpsctl idl check test/interop/opendds/telemetry.idl
 ./bin/rtpsctl inspect --addr 127.0.0.1:9464
 ./bin/rtpsctl discover --domain 0 --duration 3s
+./bin/rtpsctl ui --addr 127.0.0.1:9464 --passive --domain 0   # Read-Only HTMX Monitor on 127.0.0.1:8088
+./bin/rtpsctl ui --addr 127.0.0.1:9464 --export snapshot.html # Offline SSG HTML snapshot
 ```
 
 ---
