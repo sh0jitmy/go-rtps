@@ -7,7 +7,7 @@
 ## 📋 要件チェックリスト
 
 ### 1. プロジェクト構成・Go 1.27 基盤（案 B）
-- [x] **R-1.1 モジュール & Go 1.27.4 SSOT**: `go.mod` が `github.com/shjtmy/go-rtps` および `go 1.27.4` に統一され、CI が `go-version-file: 'go.mod'` を参照していること。
+- [x] **R-1.1 モジュール & Go 1.27.5 SSOT**: `go.mod` が `github.com/shjtmy/go-rtps` および `go 1.27.5` に統一され、CI が `go-version-file: 'go.mod'` を参照していること。
 - [x] **R-1.2 Pure Library & CLI 構成（案 B）**: Web/DB テンプレート残骸を撤去し、`pkg/` + `cmd/rtps-idl` + `cmd/rtpsctl` の最小依存構成（`CGO_ENABLED=0`）となっていること。
 - [x] **R-1.3 Go 1.27 言語機能の活用**: Generic Methods (`dp.Topic[T]`, `dp.Publish[T]`, `dp.Subscribe[T]`), Promoted Fields QoS, 標準 `uuid`, 標準 `crypto/mldsa` を活用していること。
 

@@ -7,7 +7,7 @@ This checklist tracks all functional, interoperability, security, observability,
 ## Requirements Checklist
 
 ### 1. Project Layout & Go 1.27 Foundation (Plan B)
-- [x] **R-1.1 Module & Go 1.27.4 SSOT**: `go.mod` targets `github.com/shjtmy/go-rtps` and `go 1.27.4`, with GitHub Actions referencing `go-version-file: 'go.mod'`.
+- [x] **R-1.1 Module & Go 1.27.5 SSOT**: `go.mod` targets `github.com/shjtmy/go-rtps` and `go 1.27.5`, with GitHub Actions referencing `go-version-file: 'go.mod'`.
 - [x] **R-1.2 Pure Library & CLI Layout (Plan B)**: Template Web/DB boilerplate removed; minimal-dependency `CGO_ENABLED=0` structure (`pkg/`, `cmd/rtps-idl`, `cmd/rtpsctl`).
 - [x] **R-1.3 Go 1.27 Language & Stdlib Adoption**: Generic Methods (`dp.Topic[T]`, `dp.Publish[T]`, `dp.Subscribe[T]`), Promoted-Field QoS struct literals, stdlib `uuid`, and stdlib `crypto/mldsa`.
 
