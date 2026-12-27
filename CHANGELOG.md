@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.0.2](https://github.com/sh0jitmy/go-rtps/compare/v0.0.1...v0.0.2) - 2026-12-27
+
+- feat(monitor): add read-only Air-gapped HTMX RTPS monitor (rtpsctl ui) and SSG snapshot export by @sh0jitmy in https://github.com/sh0jitmy/go-rtps/pull/11
+- ci(deps): bump the github-actions group with 4 updates by @dependabot[bot] in https://github.com/sh0jitmy/go-rtps/pull/13
+- fix(deps): bump Go version to 1.27.5 to resolve govulncheck findings by @sh0jitmy in https://github.com/sh0jitmy/go-rtps/pull/15
+
 ## [v0.0.1](https://github.com/sh0jitmy/go-rtps/commits/v0.0.1) - 2026-12-06
 
 - feat: implement Go 1.27 DDS/RTPS stack, IDL/ROS .msg compiler, and update templates by @sh0jitmy in https://github.com/sh0jitmy/go-rtps/pull/3
