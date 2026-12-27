@@ -16,7 +16,7 @@ This document provides behavioral constraints, architectural conventions, and ex
 ## Agent Behavioral Rules
 
 1. **License Header Integrity**: Every `.go` file must contain the standard Apache-2.0 and Author header (`make license-check`).
-2. **SSOT Principle**: Go version is unified in `go.mod` (`go 1.27.4`); GitHub Actions workflows must use `go-version-file: 'go.mod'`. Version metadata lives in `internal/version/version.go`.
+2. **SSOT Principle**: Go version is unified in `go.mod` (`go 1.27.5`); GitHub Actions workflows must use `go-version-file: 'go.mod'`. Version metadata lives in `internal/version/version.go`.
 3. **Zero-Lint & Parallel-Test Governance**: `make lint` (`golangci-lint run ./...`) must pass with 0 issues; all unit tests use `t.Parallel()` and `goleak` verifies zero goroutine leaks.
 4. **Security & Redaction Invariants**: Never bind diagnostic/metrics/pprof endpoints outside loopback or `0600` UDS; never log unredacted `@sensitive` fields or raw secrets.
 5. **Requirements Compliance**: Run `make self-eval` and maintain 100% compliance in `REQUIREMENTS.md`.

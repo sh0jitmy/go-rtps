@@ -92,17 +92,17 @@ Subcommands:
 }
 
 func runIDL(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
+	if len(args) < 1 {
 		_, _ = fmt.Fprintln(stderr, "usage: rtpsctl idl <gen|check> [flags] <files...>")
 		return 2
 	}
-	sub := args[0]
+	sub, rest := args[0], args[1:]
 	fs := flag.NewFlagSet("rtpsctl idl "+sub, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	outPath := fs.String("out", "", "output .go file path")
 	pkgName := fs.String("pkg", "gen", "Go package name")
 	rosPkg := fs.String("ros-pkg", "", "ROS 2 package name for .msg files")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(rest); err != nil {
 		return 2
 	}
 	if fs.NArg() == 0 {
