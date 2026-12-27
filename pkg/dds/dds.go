@@ -987,6 +987,22 @@ func (dp *DomainParticipant) handleRawPacket(raw []byte, from structure.Locator)
 	}
 }
 
+func (dp *DomainParticipant) snapshotReaders(readerID structure.EntityID) []*behavior.Reader {
+	dp.mu.RLock()
+	defer dp.mu.RUnlock()
+	if readerID != structure.EntityIDUnknown {
+		if lr, ok := dp.localReaders[readerID]; ok {
+			return []*behavior.Reader{lr.reader}
+		}
+		return nil
+	}
+	out := make([]*behavior.Reader, 0, len(dp.localReaders))
+	for _, lr := range dp.localReaders {
+		out = append(out, lr.reader)
+	}
+	return out
+}
+
 func (dp *DomainParticipant) dispatchData(rc messages.ReceiverContext, d *messages.Data) {
 	switch d.WriterID {
 	case structure.EntityIDSPDPBuiltinParticipantWriter:
@@ -1000,30 +1016,14 @@ func (dp *DomainParticipant) dispatchData(rc messages.ReceiverContext, d *messag
 		return
 	}
 
-	dp.mu.RLock()
-	defer dp.mu.RUnlock()
-	if d.ReaderID != structure.EntityIDUnknown {
-		if lr, ok := dp.localReaders[d.ReaderID]; ok {
-			lr.reader.HandleData(rc, d)
-		}
-		return
-	}
-	for _, lr := range dp.localReaders {
-		lr.reader.HandleData(rc, d)
+	for _, r := range dp.snapshotReaders(d.ReaderID) {
+		r.HandleData(rc, d)
 	}
 }
 
 func (dp *DomainParticipant) dispatchDataFrag(rc messages.ReceiverContext, df *messages.DataFrag) {
-	dp.mu.RLock()
-	defer dp.mu.RUnlock()
-	if df.ReaderID != structure.EntityIDUnknown {
-		if lr, ok := dp.localReaders[df.ReaderID]; ok {
-			lr.reader.HandleDataFrag(rc, df)
-		}
-		return
-	}
-	for _, lr := range dp.localReaders {
-		lr.reader.HandleDataFrag(rc, df)
+	for _, r := range dp.snapshotReaders(df.ReaderID) {
+		r.HandleDataFrag(rc, df)
 	}
 }
 
@@ -1037,16 +1037,8 @@ func (dp *DomainParticipant) dispatchHeartbeat(rc messages.ReceiverContext, hb *
 		return
 	}
 
-	dp.mu.RLock()
-	defer dp.mu.RUnlock()
-	if hb.ReaderID != structure.EntityIDUnknown {
-		if lr, ok := dp.localReaders[hb.ReaderID]; ok {
-			lr.reader.HandleHeartbeat(dp.ctx, rc, hb, from)
-		}
-		return
-	}
-	for _, lr := range dp.localReaders {
-		lr.reader.HandleHeartbeat(dp.ctx, rc, hb, from)
+	for _, r := range dp.snapshotReaders(hb.ReaderID) {
+		r.HandleHeartbeat(dp.ctx, rc, hb, from)
 	}
 }
 
@@ -1070,8 +1062,9 @@ func (dp *DomainParticipant) dispatchAckNack(rc messages.ReceiverContext, ack *m
 
 func (dp *DomainParticipant) dispatchGap(rc messages.ReceiverContext, g *messages.Gap) {
 	dp.mu.RLock()
-	defer dp.mu.RUnlock()
-	if lr, ok := dp.localReaders[g.ReaderID]; ok {
+	lr, ok := dp.localReaders[g.ReaderID]
+	dp.mu.RUnlock()
+	if ok {
 		lr.reader.HandleGap(rc, g)
 	}
 }
